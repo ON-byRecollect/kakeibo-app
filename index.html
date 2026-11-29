@@ -4515,7 +4515,8 @@
                             className="w-full text-right text-sm font-bold focus:outline-none bg-transparent text-slate-800 placeholder-slate-300"
                           />
                         </div>
-                        <div className="w-0 flex-1 h-9 px-3 flex items-center gap-1 shrink-0" style={{visibility: hasBalance ? 'visible' : 'hidden'}}>
+                        <div className={`w-0 flex-1 h-9 rounded-xl px-3 flex items-center gap-1 shrink-0`}
+                          style={{backgroundColor: hasBalance ? '#f1f5f9' : 'transparent', border: hasBalance ? '1px solid #e2e8f0' : 'none', visibility: hasBalance ? 'visible' : 'hidden'}}>
                           {hasBalance && <span className="text-xs text-gray-400 shrink-0">¥</span>}
                           <span className={`flex-1 text-right text-sm font-bold ${hasBalance ? (balance < 0 ? 'text-red-500' : 'text-slate-700') : ''}`}>{hasBalance ? balance.toLocaleString() : ''}</span>
                         </div>

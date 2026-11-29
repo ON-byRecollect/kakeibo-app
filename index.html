@@ -4286,6 +4286,22 @@
       const borrowingTotalForHome = Object.values(safeBorrowingAssetsForHome).reduce((sum, val) => sum + Number(val || 0), 0);
       const physicalTotalForHome = safePhysicalAssetsForHome.reduce((sum, item) => sum + Number(item.value || 0), 0);
 
+      // ── ホームのリスト行に表示する当月（currentYearMonth）合計 ──
+      // ローン残債総合計（LoanTab の loansTotal と同じ）
+      const loanTotalForHome = loans.reduce((sum, l) => sum + Number(l.remaining || 0), 0);
+      // 変動費（当月）＝ 外食+自炊+交通（VariableTab のカレンダー対象カテゴリ）
+      const variableTotalForHome = realCurrentMonthlySpents.food + realCurrentMonthlySpents.trans;
+      // 月ごとの収支（当月）＝ TotalTab の月別「変動費合計」= 食費(外食+自炊) + 光熱費(電気予算+ガス予算) + 交通
+      const monthlyTotalForHome = realCurrentMonthlySpents.food + realCurrentMonthlySpents.trans + (realCurrentElectricBudget.amount || 0) + (realCurrentGasBudget.amount || 0);
+      // すべての固定費用（当月）＝ FixedTab の grandTotalAmount 相当（支払済/未払い問わず当月計上分、繰越は除く）
+      const currentFoodBudgetForHome = utilityBudgets[currentYearMonth]?.food || safeBudgets.food;
+      const fixedAllTotalForHome = fixedCosts
+          .filter(c => isCostVisibleInMonth(c, currentYearMonth))
+          .reduce((s, c) => s + (c.amount || 0), 0)
+        + Math.max(0, (currentFoodBudgetForHome.amount || 0) - realCurrentMonthlySpents.food)
+        + Math.max(0, (realCurrentElectricBudget.amount || 0) - realCurrentMonthlySpents.electric)
+        + Math.max(0, (realCurrentGasBudget.amount || 0) - realCurrentMonthlySpents.gas);
+
       // 未払い固定費（繰越優先・日付順に上位3件）
       const prevYMForUnpaid = getPrevYearMonth(currentYearMonth);
       
@@ -4549,13 +4565,14 @@
               {/* ── 各タブへのリスト行（オレンジ系） ── */}
               <div className="bg-white rounded-3xl overflow-hidden shadow-sm">
                 {[
-                  { key: 'fixed_all', icon: 'す', label: 'すべての固定費用', color: '#f97316' },
-                  { key: 'variable', icon: '変', label: '変動費', color: '#f97316' },
-                  { key: 'loan', icon: 'ロ', label: 'ローン残債', color: '#f97316' },
-                  { key: 'total', icon: '月', label: '月ごとの収支', color: '#f97316' },
+                  { key: 'fixed_all', icon: 'す', label: 'すべての固定費用', color: '#f97316', amount: fixedAllTotalForHome },
+                  { key: 'variable', icon: '変', label: '変動費', color: '#f97316', amount: variableTotalForHome },
+                  { key: 'loan', icon: 'ロ', label: 'ローン残債', color: '#f97316', amount: loanTotalForHome },
+                  { key: 'total', icon: '月', label: '月ごとの収支', color: '#f97316', amount: monthlyTotalForHome },
                 ].map((item, idx, arr) => (
                   <button key={item.key} onClick={() => goToWalletSubPage(item.key)} className={`w-full flex items-center px-4 py-4 active:bg-gray-50 ${idx < arr.length - 1 ? 'border-b border-gray-100' : ''}`}>
                     <span className="flex-1 text-base font-bold text-slate-800 text-left">{item.label}</span>
+                    <span className="text-sm font-bold text-slate-400 mr-1">¥{Number(item.amount || 0).toLocaleString()}</span>
                     <svg className="w-5 h-5 text-slate-300 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7"/></svg>
                   </button>
                 ))}

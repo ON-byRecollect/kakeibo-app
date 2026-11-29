@@ -2296,7 +2296,9 @@
       }
 
       const budgetItems = [
-        { id: 'budget-food', accountLabel: safeBudgets.food.account, color: ACCOUNT_COLORS[safeBudgets.food.account] || 'bg-gray-500', name: '食費', date: safeBudgets.food.date, remaining: Math.max(0, safeBudgets.food.amount - monthlySpents.food), isBudget: true, isUtility: false, targetYM: displayYearMonth }
+        // 食費は「その月に割り当てた予算（満額）」をそのまま計上する。実支出では増減させない
+        // （＝固定費と同じく、合計＝その月にかかる総額。実際の消費状況は変動費・ホームの食費バーで確認）。
+        { id: 'budget-food', accountLabel: safeBudgets.food.account, color: ACCOUNT_COLORS[safeBudgets.food.account] || 'bg-gray-500', name: '食費', date: safeBudgets.food.date, remaining: safeBudgets.food.amount, isBudget: true, isUtility: false, targetYM: displayYearMonth }
         // 交通費（budget-transport）は表示から除外（データは safeBudgets.transport に温存）
       ];
 
@@ -4306,7 +4308,7 @@
       const fixedAllTotalForHome = fixedCosts
           .filter(c => isCostVisibleInMonth(c, currentYearMonth))
           .reduce((s, c) => s + (c.amount || 0), 0)
-        + Math.max(0, (currentFoodBudgetForHome.amount || 0) - realCurrentMonthlySpents.food)
+        + (currentFoodBudgetForHome.amount || 0)  // 食費は予算満額を計上（実支出で減らさない。FixedTabと統一）
         + Math.max(0, (realCurrentElectricBudget.amount || 0) - realCurrentMonthlySpents.electric)
         + Math.max(0, (realCurrentGasBudget.amount || 0) - realCurrentMonthlySpents.gas);
 

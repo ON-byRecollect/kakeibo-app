@@ -4264,10 +4264,16 @@
         }
         const unpaidFixed = unpaidCurrent + unpaidPrev + unpaidUtilityPrev;
         let remainingBudgetForAcc = 0;
+        // 食費・交通は当月の予算（utilityBudgets[currentYearMonth]）を参照する。
+        // 変動費ページで入力した月ごとの予算は base(budgets) ではなく月別に保存されるため、
+        // base の safeBudgets を使うと「すべての固定費用」に表示されるのに現金資産総収支へ
+        // 計上されない不整合が生じる（電気・ガスと同じく月別予算で統一）。
+        const monthBudgetByCat = { food: realCurrentFoodBudget, transport: realCurrentTransportBudget };
         ['food', 'transport'].forEach(cat => {
-          if (safeBudgets[cat] && safeBudgets[cat].account === accLabel) {
+          const b = monthBudgetByCat[cat];
+          if (b && b.account === accLabel) {
             let catSpent = realCurrentMonthlySpents[cat === 'transport' ? 'trans' : cat];
-            remainingBudgetForAcc += Math.max(0, safeBudgets[cat].amount - catSpent);
+            remainingBudgetForAcc += Math.max(0, (b.amount || 0) - catSpent);
           }
         });
         if (!utilityPaid.electric.includes(currentYearMonth) && realCurrentElectricBudget.account === accLabel) {

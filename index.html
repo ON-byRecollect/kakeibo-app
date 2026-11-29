@@ -1016,7 +1016,7 @@
             // 満タン(黄緑)から支出が増えるほど減っていき、黄→赤へ変化する。
             const remainingPct = foodBudget > 0 ? ((foodBudget - foodSpent) / foodBudget) * 100 : 100;
             const remainingRatio = Math.max(0, Math.min(1, remainingPct / 100));
-            const barColor = remainingPct >= 35 ? '#84cc16'   // 黄緑：残り100〜35%
+            const barColor = remainingPct >= 35 ? '#0FBD15'   // 黄緑：残り100〜35%
                            : remainingPct >= 21 ? '#eab308'   // 黄：残り34〜21%
                            : '#ef4444';                       // 赤：残り20%以下
             return (

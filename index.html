@@ -2039,8 +2039,8 @@
                         <input
                           type="text"
                           inputMode="numeric"
-                          value={safePointAssets[acc.id] == 0 || safePointAssets[acc.id] === '' || safePointAssets[acc.id] === undefined ? '' : Number(safePointAssets[acc.id]).toLocaleString()}
-                          onChange={(e) => { const raw = e.target.value.replace(/[^0-9]/g, ''); handlePointChange(acc.id, raw); }}
+                          value={safePointAssets[acc.id] == 0 || safePointAssets[acc.id] === '' || safePointAssets[acc.id] === undefined ? '' : String(safePointAssets[acc.id])}
+                          onChange={(e) => { const raw = e.target.value.replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, ''); handlePointChange(acc.id, raw); }}
                           placeholder="0"
                           className="w-full text-right text-sm font-bold focus:outline-none bg-transparent text-slate-800 placeholder-slate-300"
                         />
@@ -2070,8 +2070,8 @@
                         <input
                           type="text"
                           inputMode="numeric"
-                          value={safeBorrowingAssets[acc.id] == 0 || safeBorrowingAssets[acc.id] === '' || safeBorrowingAssets[acc.id] === undefined ? '' : Number(safeBorrowingAssets[acc.id]).toLocaleString()}
-                          onChange={(e) => { const raw = e.target.value.replace(/[^0-9]/g, ''); handleBorrowingChange(acc.id, raw); }}
+                          value={safeBorrowingAssets[acc.id] == 0 || safeBorrowingAssets[acc.id] === '' || safeBorrowingAssets[acc.id] === undefined ? '' : String(safeBorrowingAssets[acc.id])}
+                          onChange={(e) => { const raw = e.target.value.replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, ''); handleBorrowingChange(acc.id, raw); }}
                           placeholder="0"
                           className="w-full text-right text-sm font-bold focus:outline-none bg-transparent text-slate-800 placeholder-slate-300"
                         />
@@ -2109,8 +2109,8 @@
                         <input
                           type="text"
                           inputMode="numeric"
-                          value={item.value == 0 || item.value === '' || item.value === undefined ? '' : Number(item.value).toLocaleString()}
-                          onChange={(e) => { const raw = e.target.value.replace(/[^0-9]/g, ''); handlePhysicalChange(item.id, 'value', raw); }}
+                          value={item.value == 0 || item.value === '' || item.value === undefined ? '' : String(item.value)}
+                          onChange={(e) => { const raw = e.target.value.replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, ''); handlePhysicalChange(item.id, 'value', raw); }}
                           placeholder="0"
                           className="w-full text-right text-sm font-bold focus:outline-none bg-transparent text-slate-800 placeholder-slate-300"
                         />
@@ -4425,8 +4425,8 @@
                           <input
                             type="text"
                             inputMode="numeric"
-                            value={safeCashAssetsForHome[acc.id] == 0 || safeCashAssetsForHome[acc.id] === '' || safeCashAssetsForHome[acc.id] === undefined ? '' : Number(safeCashAssetsForHome[acc.id]).toLocaleString()}
-                            onChange={(e) => { const raw = e.target.value.replace(/[^0-9]/g, ''); setCashAssets({ ...safeCashAssetsForHome, [acc.id]: raw }); }}
+                            value={safeCashAssetsForHome[acc.id] == 0 || safeCashAssetsForHome[acc.id] === '' || safeCashAssetsForHome[acc.id] === undefined ? '' : String(safeCashAssetsForHome[acc.id])}
+                            onChange={(e) => { const raw = e.target.value.replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, ''); setCashAssets({ ...safeCashAssetsForHome, [acc.id]: raw }); }}
                             placeholder="0"
                             className="w-full text-right text-sm font-bold focus:outline-none bg-transparent text-slate-800 placeholder-slate-300"
                           />

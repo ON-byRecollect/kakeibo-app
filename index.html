@@ -4525,13 +4525,13 @@
           <nav className="fixed bottom-0 w-full max-w-[100vw] z-50" style={{fontFamily: '-apple-system, "Helvetica Neue", Arial, sans-serif', paddingBottom: 'env(safe-area-inset-bottom, 12px)'}}>
             <div className="flex items-center justify-evenly pt-3 pb-2">
 
-              {/* 本棚（開いた本） */}
+              {/* 本棚（開いた本）＝緑 */}
               <button
                 onClick={() => { setShowBookshelf(true); setBookshelfDetailId(null); }}
                 className="shrink-0 flex items-center justify-center py-2 active:opacity-50"
-                style={{ color: THEME }}
+                style={{ color: '#16a34a' }}
               >
-                <span className="w-[60px] h-[60px] rounded-full bg-white border-2 flex items-center justify-center shrink-0" style={{ borderColor: THEME }}>
+                <span className="w-[60px] h-[60px] rounded-full bg-white border-2 flex items-center justify-center shrink-0" style={{ borderColor: '#16a34a' }}>
                   <svg className="w-[34px] h-[34px]"fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25"/></svg>
                 </span>
               </button>
@@ -4547,24 +4547,24 @@
                 </span>
               </button>
 
-              {/* ホーム（今日へ戻る） */}
+              {/* ホーム（今日へ戻る）＝黒 */}
               <button
                 onClick={() => { setShowKakeiboPage(false); resetToToday(); }}
                 className="shrink-0 flex items-center justify-center py-2 active:opacity-50"
-                style={{ color: THEME }}
+                style={{ color: '#111827' }}
               >
-                <span className="w-[60px] h-[60px] rounded-full bg-white border-2 flex items-center justify-center shrink-0" style={{ borderColor: THEME }}>
+                <span className="w-[60px] h-[60px] rounded-full bg-white border-2 flex items-center justify-center shrink-0" style={{ borderColor: '#111827' }}>
                   <svg className="w-[34px] h-[34px]"fill="currentColor" viewBox="0 0 24 24"><path d="M12 3 L3 11 v9 a1 1 0 001 1 h16 a1 1 0 001-1 v-9 Z"/></svg>
                 </span>
               </button>
 
-              {/* 今日の食費（フォークとナイフ） */}
+              {/* 今日の食費（フォークとナイフ）＝オレンジ */}
               <button
                 onClick={() => setShowQuickExpense(true)}
                 className="shrink-0 flex items-center justify-center py-2 active:opacity-50"
-                style={{ color: THEME }}
+                style={{ color: '#f97316' }}
               >
-                <span className="w-[60px] h-[60px] rounded-full bg-white border-2 flex items-center justify-center shrink-0" style={{ borderColor: THEME }}>
+                <span className="w-[60px] h-[60px] rounded-full bg-white border-2 flex items-center justify-center shrink-0" style={{ borderColor: '#f97316' }}>
                   <svg className="w-[34px] h-[34px]"fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M6.5 3v4.5M8.25 3v4.5M10 3v4.5"/>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M6.5 7.5h3.5"/>
@@ -4574,13 +4574,13 @@
                 </span>
               </button>
 
-              {/* 家計簿（コイン・ドルマーク） */}
+              {/* 家計簿（コイン・ドルマーク）＝黄色 */}
               <button
                 onClick={() => { setShowKakeiboPage(true); setKakeiboSubPage(null); }}
                 className="shrink-0 flex items-center justify-center py-2 active:opacity-50"
-                style={{ color: THEME }}
+                style={{ color: '#eab308' }}
               >
-                <span className="w-[60px] h-[60px] rounded-full bg-white border-2 flex items-center justify-center shrink-0" style={{ borderColor: THEME }}>
+                <span className="w-[60px] h-[60px] rounded-full bg-white border-2 flex items-center justify-center shrink-0" style={{ borderColor: '#eab308' }}>
                   <svg className="w-[34px] h-[34px]"fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}><circle cx="12" cy="12" r="9"/><path strokeLinecap="round" strokeLinejoin="round" d="M12 7v10m2.2-7.3c-.3-.9-1.2-1.5-2.2-1.5-1.3 0-2.3.8-2.3 1.9 0 1 .8 1.6 2.3 1.9 1.5.3 2.3.9 2.3 1.9 0 1.1-1 1.8-2.3 1.8-1.1 0-2-.6-2.3-1.5"/></svg>
                 </span>
               </button>

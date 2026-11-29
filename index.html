@@ -4430,7 +4430,7 @@
                     kakeiboSubPage === 'physical' ? '物理資産' :
                     kakeiboSubPage === 'fixed_input' ? '固定費を入力' :
                     kakeiboSubPage === 'loan' ? 'ローン残債' :
-                    kakeiboSubPage === 'total' ? '月ごとの収支' : ''
+                    kakeiboSubPage === 'total' ? '月ごとの支出' : ''
                   }</span>
                   <button onClick={goHomeFromWallet} className="w-10 h-10 rounded-full flex items-center justify-center text-white active:opacity-60 shrink-0" style={{backgroundColor: '#475569'}} aria-label="ホームに戻る">
                     <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3 L3 11 v9 a1 1 0 001 1 h16 a1 1 0 001-1 v-9 Z"/></svg>
@@ -4589,9 +4589,9 @@
               <div className="bg-white rounded-3xl overflow-hidden shadow-sm">
                 {[
                   { key: 'fixed_all', icon: 'す', label: 'すべての固定費用', color: '#f97316', amount: fixedAllTotalForHome },
+                  { key: 'total', icon: '月', label: '月ごとの支出', color: '#f97316', amount: monthlyTotalForHome },
                   { key: 'variable', icon: '変', label: '変動費', color: '#f97316', amount: variableTotalForHome },
                   { key: 'loan', icon: 'ロ', label: 'ローン残債', color: '#f97316', amount: loanTotalForHome },
-                  { key: 'total', icon: '月', label: '月ごとの収支', color: '#f97316', amount: monthlyTotalForHome },
                 ].map((item, idx, arr) => (
                   <button key={item.key} onClick={() => goToWalletSubPage(item.key)} className={`w-full flex items-center px-4 py-4 active:bg-gray-50 ${idx < arr.length - 1 ? 'border-b border-gray-100' : ''}`}>
                     <span className="flex-1 text-base font-bold text-slate-800 text-left">{item.label}</span>

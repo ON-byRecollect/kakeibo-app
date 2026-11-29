@@ -3684,26 +3684,35 @@
       const openCat = (k) => { setCat(k); setEditMode(false); setViewerIdx(null); cancelPending(); };
       const backToCats = () => { setCat(null); setEditMode(false); setViewerIdx(null); cancelPending(); };
 
+      const saveImages = async (files, urls) => {
+        if (!files.length || !cat) return false;
+        setBusy(true);
+        let ok = true;
+        try {
+          const base = Date.now();
+          for (let i = 0; i < files.length; i++) {
+            const img = await compressImage(files[i], 1400, 0.72);
+            await db.collection('wishlist').doc().set({ img, url: urlEnabled ? ((urls[i] || '').trim()) : '', category: cat, createdAt: base + i });
+          }
+        } catch (err) { ok = false; alert('保存に失敗しました：' + (err.message || err)); }
+        setBusy(false);
+        return ok;
+      };
+
       const onPick = (e) => {
         const files = Array.from(e.target.files || []);
         e.target.value = '';
         if (!files.length) return;
+        // アイテム以外はURL入力が不要なので、確認画面を挟まずそのまま保存する
+        if (!urlEnabled) { saveImages(files, []); return; }
         const previews = files.map(f => URL.createObjectURL(f));
         setPending({ files, urls: files.map(() => ''), previews });
       };
 
       const savePending = async () => {
-        if (!pending || !cat) return;
-        setBusy(true);
-        try {
-          const base = Date.now();
-          for (let i = 0; i < pending.files.length; i++) {
-            const img = await compressImage(pending.files[i], 1400, 0.72);
-            await db.collection('wishlist').doc().set({ img, url: urlEnabled ? (pending.urls[i] || '').trim() : '', category: cat, createdAt: base + i });
-          }
-          cancelPending();
-        } catch (err) { alert('保存に失敗しました：' + (err.message || err)); }
-        setBusy(false);
+        if (!pending) return;
+        const ok = await saveImages(pending.files, pending.urls);
+        if (ok) cancelPending();
       };
 
       const deleteItem = (it) => {

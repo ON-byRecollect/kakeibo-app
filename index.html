@@ -2794,9 +2794,9 @@
 
             {/* 予算ブロック（2列グリッド） */}
             <div className="grid grid-cols-2 gap-2 mt-2">
-              <IntegratedBudgetBlock title="食費" categoryKey="food" budgetData={safeBudgets.food} spent={monthlySpents.food} iconColor="bg-[#fbbc04]" iconColorHex="#fbbc04" handleBudgetChange={handleBudgetChange} />
-              <IntegratedBudgetBlock title="電気" categoryKey="electric" budgetData={currentElectricBudget} spent={monthlySpents.electric} iconColor="bg-[#4285f4]" iconColorHex="#4285f4" handleBudgetChange={handleUtilityBudgetChange} hideProgress={true} />
-              <IntegratedBudgetBlock title="ガス" categoryKey="gas" budgetData={currentGasBudget} spent={monthlySpents.gas} iconColor="bg-[#4285f4]" iconColorHex="#4285f4" handleBudgetChange={handleUtilityBudgetChange} hideProgress={true} />
+              <IntegratedBudgetBlock title="食費" categoryKey="food" budgetData={safeBudgets.food} spent={monthlySpents.food} iconColor="bg-[#eab308]" iconColorHex="#eab308" handleBudgetChange={handleBudgetChange} hideProgress={true} />
+              <IntegratedBudgetBlock title="電気" categoryKey="electric" budgetData={currentElectricBudget} spent={monthlySpents.electric} iconColor="bg-[#a855f7]" iconColorHex="#a855f7" handleBudgetChange={handleUtilityBudgetChange} hideProgress={true} />
+              <IntegratedBudgetBlock title="ガス" categoryKey="gas" budgetData={currentGasBudget} spent={monthlySpents.gas} iconColor="bg-[#ef4444]" iconColorHex="#ef4444" handleBudgetChange={handleUtilityBudgetChange} hideProgress={true} />
             </div>
           </div>
         </div>
@@ -2988,11 +2988,11 @@
       const yen = (v) => '¥' + v.toLocaleString();
       // 描画順（下→上）。電気のみラベルは点の下に出して重なりを回避
       const seriesDefs = [
-        { key: 'electric', color: COLORS.electric, w: 1.4, dy: 11 },
-        { key: 'gas',      color: COLORS.gas,      w: 1.4, dy: -6 },
-        { key: 'food',     color: COLORS.food,     w: 1.6, dy: -6 },
-        { key: 'fixed',    color: COLORS.fixed,    w: 1.6, dy: -6 },
-        { key: 'total',    color: COLORS.total,    w: 2,   dy: -6 },
+        { key: 'electric', color: COLORS.electric, w: 1.1, dy: 10 },
+        { key: 'gas',      color: COLORS.gas,      w: 1.1, dy: -5 },
+        { key: 'food',     color: COLORS.food,     w: 1.3, dy: -5 },
+        { key: 'fixed',    color: COLORS.fixed,    w: 1.3, dy: -5 },
+        { key: 'total',    color: COLORS.total,    w: 1.6, dy: -5 },
       ];
       const legendItems = [['合計','total'],['食費','food'],['電気','electric'],['ガス','gas'],['固定費','fixed']];
 
@@ -3020,8 +3020,8 @@
                   {seriesDefs.map(def => (
                     <g key={def.key}>
                       <polyline points={series.map((s, i) => `${xOf(i).toFixed(1)},${yOf(s[def.key]).toFixed(1)}`).join(' ')} fill="none" stroke={def.color} strokeOpacity="0.5" strokeWidth={def.w} strokeLinejoin="round" strokeLinecap="round" />
-                      {series.map((s, i) => (<circle key={'c' + i} cx={xOf(i).toFixed(1)} cy={yOf(s[def.key]).toFixed(1)} r="2.1" fill={def.color} fillOpacity="0.6" />))}
-                      {series.map((s, i) => (<text key={'t' + i} x={xOf(i).toFixed(1)} y={(yOf(s[def.key]) + def.dy).toFixed(1)} textAnchor={anchorOf(i)} fontSize="7.5" fontWeight="800" fill={def.color} style={{fontFamily: '-apple-system, sans-serif'}}>{yen(s[def.key])}</text>))}
+                      {series.map((s, i) => (<circle key={'c' + i} cx={xOf(i).toFixed(1)} cy={yOf(s[def.key]).toFixed(1)} r="1.6" fill={def.color} fillOpacity="0.6" />))}
+                      {series.map((s, i) => (<text key={'t' + i} x={xOf(i).toFixed(1)} y={(yOf(s[def.key]) + def.dy).toFixed(1)} textAnchor={anchorOf(i)} fontSize="6.8" fontWeight="800" fill={def.color} style={{fontFamily: '-apple-system, sans-serif'}}>{yen(s[def.key])}</text>))}
                     </g>
                   ))}
                 </svg>

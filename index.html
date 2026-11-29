@@ -2988,11 +2988,11 @@
       const yen = (v) => '¥' + v.toLocaleString();
       // 描画順（下→上）。電気のみラベルは点の下に出して重なりを回避
       const seriesDefs = [
-        { key: 'electric', color: COLORS.electric, w: 2,   dy: 12 },
-        { key: 'gas',      color: COLORS.gas,      w: 2,   dy: -6 },
-        { key: 'food',     color: COLORS.food,     w: 2.5, dy: -6 },
-        { key: 'fixed',    color: COLORS.fixed,    w: 2.5, dy: -6 },
-        { key: 'total',    color: COLORS.total,    w: 3,   dy: -7 },
+        { key: 'electric', color: COLORS.electric, w: 1.4, dy: 11 },
+        { key: 'gas',      color: COLORS.gas,      w: 1.4, dy: -6 },
+        { key: 'food',     color: COLORS.food,     w: 1.6, dy: -6 },
+        { key: 'fixed',    color: COLORS.fixed,    w: 1.6, dy: -6 },
+        { key: 'total',    color: COLORS.total,    w: 2,   dy: -6 },
       ];
       const legendItems = [['合計','total'],['食費','food'],['電気','electric'],['ガス','gas'],['固定費','fixed']];
 
@@ -3006,7 +3006,6 @@
             <div className="bg-white rounded-3xl shadow-sm p-4">
               <div className="px-1 pt-1">
                 <div className="text-base font-black text-slate-800">月別支出の推移</div>
-                <div className="text-[11px] font-medium text-slate-400 mt-0.5">合計・食費・電気・ガス・固定費（全項目に金額を表示）</div>
               </div>
               <div className="flex flex-wrap gap-x-3 gap-y-1.5 justify-center my-2 text-xs font-bold text-slate-500">
                 {legendItems.map(([nm, k]) => (
@@ -3020,9 +3019,9 @@
                   ))}
                   {seriesDefs.map(def => (
                     <g key={def.key}>
-                      <polyline points={series.map((s, i) => `${xOf(i).toFixed(1)},${yOf(s[def.key]).toFixed(1)}`).join(' ')} fill="none" stroke={def.color} strokeWidth={def.w} strokeLinejoin="round" strokeLinecap="round" />
-                      {series.map((s, i) => (<circle key={'c' + i} cx={xOf(i).toFixed(1)} cy={yOf(s[def.key]).toFixed(1)} r="2.6" fill={def.color} />))}
-                      {series.map((s, i) => (<text key={'t' + i} x={xOf(i).toFixed(1)} y={(yOf(s[def.key]) + def.dy).toFixed(1)} textAnchor={anchorOf(i)} fontSize="8.5" fontWeight="800" fill={def.color} style={{fontFamily: '-apple-system, sans-serif'}}>{yen(s[def.key])}</text>))}
+                      <polyline points={series.map((s, i) => `${xOf(i).toFixed(1)},${yOf(s[def.key]).toFixed(1)}`).join(' ')} fill="none" stroke={def.color} strokeOpacity="0.5" strokeWidth={def.w} strokeLinejoin="round" strokeLinecap="round" />
+                      {series.map((s, i) => (<circle key={'c' + i} cx={xOf(i).toFixed(1)} cy={yOf(s[def.key]).toFixed(1)} r="2.1" fill={def.color} fillOpacity="0.6" />))}
+                      {series.map((s, i) => (<text key={'t' + i} x={xOf(i).toFixed(1)} y={(yOf(s[def.key]) + def.dy).toFixed(1)} textAnchor={anchorOf(i)} fontSize="7.5" fontWeight="800" fill={def.color} style={{fontFamily: '-apple-system, sans-serif'}}>{yen(s[def.key])}</text>))}
                     </g>
                   ))}
                 </svg>
@@ -3036,7 +3035,6 @@
             <div className="bg-white rounded-3xl shadow-sm p-4">
               <div className="px-1 pt-1">
                 <div className="text-base font-black text-slate-800">食費の内訳（外食・自炊）</div>
-                <div className="text-[11px] font-medium text-slate-400 mt-0.5">金額＋横棒（バーの長さ＝その月の食費）</div>
               </div>
               <div className="flex gap-4 justify-center my-2 text-xs font-bold text-slate-500">
                 <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded" style={{backgroundColor: '#57c7e5'}}></span>外食</span>

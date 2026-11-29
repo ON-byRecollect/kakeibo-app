@@ -1011,13 +1011,14 @@
               .filter(e => e.yearMonth === currentYearMonth && (e.category === '外食' || e.category === '自炊'))
               .reduce((s, e) => s + Number(e.amount || 0), 0);
             const foodBudget = Number(currentFoodBudgetAmount || 0);
-            const ratio = foodBudget > 0 ? Math.min(1, foodSpent / foodBudget) : 0;
             const over = foodBudget > 0 && foodSpent > foodBudget;
-            // 残り予算の割合（予算を100%として、いくら残っているか）で色分け
+            // 残り予算の割合（予算を100%として、いくら残っているか）。HP/スタミナバーと同じく
+            // 満タン(黄緑)から支出が増えるほど減っていき、黄→赤へ変化する。
             const remainingPct = foodBudget > 0 ? ((foodBudget - foodSpent) / foodBudget) * 100 : 100;
-            const barColor = remainingPct >= 52.01 ? '#84cc16'   // 黄緑：残り52.01%以上
-                           : remainingPct >= 21.00 ? '#eab308'   // 黄：残り21.00〜52.00%
-                           : '#ef4444';                          // 赤：残り20.99%以下
+            const remainingRatio = Math.max(0, Math.min(1, remainingPct / 100));
+            const barColor = remainingPct >= 35 ? '#84cc16'   // 黄緑：残り100〜35%
+                           : remainingPct >= 21 ? '#eab308'   // 黄：残り34〜21%
+                           : '#ef4444';                       // 赤：残り20%以下
             return (
               <div className="px-5 mb-3">
                 <div className="bg-white rounded-2xl px-4 py-3 shadow-sm">
@@ -1034,7 +1035,7 @@
                     </span>
                   </div>
                   <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
-                    <div className="h-full rounded-full transition-all" style={{width: `${ratio * 100}%`, backgroundColor: barColor}} />
+                    <div className="h-full rounded-full transition-all" style={{width: `${remainingRatio * 100}%`, backgroundColor: barColor}} />
                   </div>
                 </div>
               </div>

@@ -3643,9 +3643,9 @@
     // wishlist コレクションに1件1ドキュメント（{img, url, category, createdAt}）で保存し他端末と同期。
     // URL入力は「欲しい物」(category='want')のみ。category が無い旧データは欲しい物として扱う。
     const FAV_CATS = [
-      { key: 'want', label: '欲しい物', url: true },
-      { key: 'eat', label: '食べたいもの', url: false },
-      { key: 'go', label: '行きたい場所', url: false },
+      { key: 'want', label: 'アイテム', url: true },
+      { key: 'eat', label: '食べもの', url: false },
+      { key: 'go', label: 'お店&場所', url: false },
       { key: 'app', label: 'アプリケーション', url: false },
     ];
     const favCatOf = (it) => it.category || 'want';

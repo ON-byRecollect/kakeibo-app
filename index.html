@@ -526,7 +526,7 @@
 
             {/* 種別トグル（ToDo/予定/買い物/荷物） */}
             <div className="flex gap-1.5 mb-4">
-              {[['todo','ToDo'],['plan','予定'],['shopping','買い物'],['delivery','荷物']].map(([k, label]) => (
+              {[['delivery','荷物'],['todo','ToDo'],['plan','予定'],['shopping','買い物']].map(([k, label]) => (
                 <button key={k} onClick={() => setKind(k)} className={`flex-1 py-2.5 rounded-2xl text-sm font-bold transition-colors ${kind === k ? 'text-white' : 'bg-gray-100 text-gray-500'}`} style={kind === k ? { backgroundColor: THEME } : {}}>{label}</button>
               ))}
             </div>

@@ -656,7 +656,7 @@
       ), document.body);
     };
 
-    const ScheduleTab = ({ scheduleData, updateScheduleField, expenses, handleAddData, currentYearMonth, todayDay, scheduleDatePrev, scheduleDateNext, showDeliveryModalGlobal, onDeliveryModalClose, fixedCosts, utilityPaid, displayDate, setDisplayDate, currentElectricBudget, currentGasBudget, monthlySpents, toggleUtilityPaid, dailyBalance, setDailyBalance, currentFoodBudgetAmount }) => {
+    const ScheduleTab = ({ scheduleData, updateScheduleField, expenses, handleAddData, currentYearMonth, todayDay, scheduleDatePrev, scheduleDateNext, showDeliveryModalGlobal, onDeliveryModalClose, fixedCosts, utilityPaid, displayDate, setDisplayDate, currentElectricBudget, currentGasBudget, monthlySpents, toggleUtilityPaid, dailyBalance, setDailyBalance }) => {
       // 野球・アニメの表示切り替え。データ（Firestoreの baseballs / getDefaultAnimes）は残してあり、
       // 復元したいときは true に戻すだけで元通りになる。
       const SHOW_BASEBALL = false;
@@ -1006,43 +1006,6 @@
               </div>
             ) : null}
           </div>
-
-          {/* ── 食費バー（当月の食費：実支出 / 予算）リアルタイム反映 ── */}
-          {(() => {
-            const foodSpent = expenses
-              .filter(e => e.yearMonth === currentYearMonth && (e.category === '外食' || e.category === '自炊'))
-              .reduce((s, e) => s + Number(e.amount || 0), 0);
-            const foodBudget = Number(currentFoodBudgetAmount || 0);
-            const over = foodBudget > 0 && foodSpent > foodBudget;
-            // 残り予算の割合（予算を100%として、いくら残っているか）。HP/スタミナバーと同じく
-            // 満タン(黄緑)から支出が増えるほど減っていき、黄→赤へ変化する。
-            const remainingPct = foodBudget > 0 ? ((foodBudget - foodSpent) / foodBudget) * 100 : 100;
-            const remainingRatio = Math.max(0, Math.min(1, remainingPct / 100));
-            const barColor = remainingPct >= 35 ? '#0FBD15'   // 黄緑：残り100〜35%
-                           : remainingPct >= 21 ? '#eab308'   // 黄：残り34〜21%
-                           : '#ef4444';                       // 赤：残り20%以下
-            return (
-              <div className="px-5 mb-3">
-                <div className="bg-white rounded-2xl px-4 py-3 shadow-sm">
-                  <div className="flex items-center gap-2 mb-2">
-                    <svg className="w-5 h-5 shrink-0" fill="none" stroke="#eab308" viewBox="0 0 24 24" strokeWidth={1.8}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M6.5 3v4.5M8.25 3v4.5M10 3v4.5"/>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M6.5 7.5h3.5"/>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 7.5V21"/>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 21v-8m0 0V3c2.2.4 3.3 2.7 3.3 5.2S18.6 12.7 16.5 13z"/>
-                    </svg>
-                    <span className="text-sm font-bold text-slate-700 shrink-0">食費</span>
-                    <span className="flex-1 text-right text-base font-black tabular-nums" style={{color: over ? '#ef4444' : '#334155'}}>
-                      {foodSpent.toLocaleString()}<span className="text-slate-400 font-bold"> / {foodBudget.toLocaleString()}円</span>
-                    </span>
-                  </div>
-                  <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
-                    <div className="h-full rounded-full transition-all" style={{width: `${remainingRatio * 100}%`, backgroundColor: barColor}} />
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
 
           {/* ── 配達予定カード ── */}
           {todaysDeliveries.length > 0 && (
@@ -4629,7 +4592,7 @@
       }
 
       const renderContent = () => {
-        return <ScheduleTab scheduleData={scheduleData} updateScheduleField={updateScheduleField} expenses={expenses} handleAddData={handleAddData} currentYearMonth={currentYearMonth} todayDay={todayDay} scheduleDatePrev={scheduleDatePrev} scheduleDateNext={scheduleDateNext} showDeliveryModalGlobal={showDeliveryModalGlobal} onDeliveryModalClose={() => setShowDeliveryModalGlobal(false)} fixedCosts={fixedCosts} utilityPaid={utilityPaid} displayDate={displayDate} setDisplayDate={setDisplayDate} currentElectricBudget={currentElectricBudget} currentGasBudget={currentGasBudget} monthlySpents={monthlySpents} toggleUtilityPaid={toggleUtilityPaid} dailyBalance={dailyBalance} setDailyBalance={setDailyBalance} currentFoodBudgetAmount={realCurrentFoodBudget.amount} />;
+        return <ScheduleTab scheduleData={scheduleData} updateScheduleField={updateScheduleField} expenses={expenses} handleAddData={handleAddData} currentYearMonth={currentYearMonth} todayDay={todayDay} scheduleDatePrev={scheduleDatePrev} scheduleDateNext={scheduleDateNext} showDeliveryModalGlobal={showDeliveryModalGlobal} onDeliveryModalClose={() => setShowDeliveryModalGlobal(false)} fixedCosts={fixedCosts} utilityPaid={utilityPaid} displayDate={displayDate} setDisplayDate={setDisplayDate} currentElectricBudget={currentElectricBudget} currentGasBudget={currentGasBudget} monthlySpents={monthlySpents} toggleUtilityPaid={toggleUtilityPaid} dailyBalance={dailyBalance} setDailyBalance={setDailyBalance} />;
       };
 
       const renderKakeiboContent = () => {
@@ -4652,6 +4615,27 @@
           </div>
           {/* ── タブバー: 各アイコンを独立した丸アイコンで表示（日付矢印は矢印単体・丸なし） ── */}
           <nav className="fixed bottom-0 w-full max-w-[100vw] z-50" style={{fontFamily: '-apple-system, "Helvetica Neue", Arial, sans-serif', paddingBottom: 'env(safe-area-inset-bottom, 12px)'}}>
+            {/* ── 食費バー（当月：実支出/予算・HP式）丸アイコンの上に常時表示 ── */}
+            {(() => {
+              const foodSpent = realCurrentMonthlySpents.food;
+              const foodBudget = Number(realCurrentFoodBudget.amount || 0);
+              const over = foodBudget > 0 && foodSpent > foodBudget;
+              const remainingPct = foodBudget > 0 ? ((foodBudget - foodSpent) / foodBudget) * 100 : 100;
+              const remainingRatio = Math.max(0, Math.min(1, remainingPct / 100));
+              const barColor = remainingPct >= 35 ? '#0FBD15' : remainingPct >= 21 ? '#eab308' : '#ef4444';
+              return (
+                <div className="px-6 pt-1.5 pb-0.5">
+                  <div className="flex justify-end mb-1">
+                    <span className="text-sm font-black tabular-nums" style={{color: over ? '#ef4444' : '#334155'}}>
+                      {foodSpent.toLocaleString()}<span className="text-slate-500 font-bold"> / {foodBudget.toLocaleString()}円</span>
+                    </span>
+                  </div>
+                  <div className="w-full h-2.5 rounded-full overflow-hidden" style={{backgroundColor: '#475569'}}>
+                    <div className="h-full rounded-full transition-all" style={{width: `${remainingRatio * 100}%`, backgroundColor: barColor}} />
+                  </div>
+                </div>
+              );
+            })()}
             <div className="flex items-center justify-evenly pt-3 pb-2">
 
               {/* 本棚（開いた本）＝オレンジ */}

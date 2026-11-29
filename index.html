@@ -2807,128 +2807,102 @@
     // 🌟 ローン管理タブ
     // ==========================================
     const LoanTab = ({ loans, setLoans }) => {
-      
+      const todayStamp = (() => { const d = nowJST(); return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}時点`; })();
+
       const handleUpdate = (id, field, value) => {
-        const d = nowJST();
-        const dateStr = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}時点`;
-        
         setLoans(loans.map(loan => {
-          if (loan.id === id) {
-            const updatedLoan = { ...loan, [field]: value, updated: dateStr };
-            
-            if (field === 'done' || field === 'total' || field === 'monthly') {
-               if (updatedLoan.total && updatedLoan.monthly) {
-                  const doneNum = Number(updatedLoan.done) || 0;
-                  const totalNum = Number(updatedLoan.total) || 0;
-                  const monthlyNum = Number(updatedLoan.monthly) || 0;
-                  
-                  if (id === 'sb') {
-                      updatedLoan.remaining = String(Math.max(0, (monthlyNum * totalNum) - 4070 - (doneNum * monthlyNum)));
-                  } else {
-                      updatedLoan.remaining = String(Math.max(0, totalNum - doneNum) * monthlyNum);
-                  }
-               }
+          if (loan.id !== id) return loan;
+          const updated = { ...loan, [field]: value, updated: todayStamp };
+          if (field === 'done' || field === 'total' || field === 'monthly') {
+            if (updated.total && updated.monthly) {
+              const doneNum = Number(updated.done) || 0;
+              const totalNum = Number(updated.total) || 0;
+              const monthlyNum = Number(updated.monthly) || 0;
+              if (id === 'sb') {
+                updated.remaining = String(Math.max(0, (monthlyNum * totalNum) - 4070 - (doneNum * monthlyNum)));
+              } else {
+                updated.remaining = String(Math.max(0, totalNum - doneNum) * monthlyNum);
+              }
             }
-            return updatedLoan;
           }
-          return loan;
+          return updated;
         }));
       };
 
+      const addLoan = () => {
+        const palette = ['#2563eb', '#16a34a', '#db2777', '#7c3aed', '#ea580c', '#0891b2', '#111827'];
+        const color = 'bg-[' + palette[loans.length % palette.length] + ']';
+        setLoans([...loans, { id: 'loan_' + Date.now(), lender: '', color, updated: '-', done: '', total: '', monthly: '', memo: '', remaining: '' }]);
+      };
+      const deleteLoan = (id) => { if (window.confirm('この項目を削除しますか？')) setLoans(loans.filter(l => l.id !== id)); };
+
       const loansTotal = loans.reduce((sum, loan) => sum + Number(loan.remaining || 0), 0);
+      const hexOf = (c) => { const m = String(c || '').match(/#[0-9a-fA-F]{6}/); return m ? m[0] : '#94a3b8'; };
+      const amtVal = (v) => (v == 0 || v === '' || v === undefined || v === null) ? '' : Number(v).toLocaleString();
+      const cntVal = (v) => (v == 0 || v === '' || v === undefined || v === null) ? '' : String(v);
 
       return (
-         <div className="flex flex-col h-full pb-48 w-full bg-gray-50 min-h-full">
-            <div className="px-4 pt-6 flex-1">
-               <div className="bg-white rounded-2xl p-4 shadow-sm" style={{border: '3px solid #ff4d4d'}}>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-sm font-bold text-slate-600">ローン残債総合計</span>
-                    <span className="text-xs font-bold text-slate-400"></span>
-                  </div>
-                  <div className="text-3xl font-black mb-4" style={{color: '#ff4d4d'}}>¥{loansTotal.toLocaleString()}</div>
-                  
-                  <div className="space-y-4">
-                     {loans.map(loan => {
-                        return (
-                           <div key={loan.id} className="border-b border-gray-100 pb-4">
-                              {/* 1行目: アイコン + 残債 + 済/総 + 月々 (横幅統一) */}
-                              <div className="flex items-center gap-2 mb-2">
-                                 <div className={`w-9 h-9 flex items-center justify-center font-bold text-white rounded-xl text-[10px] leading-tight text-center shrink-0 ${loan.color}`}>
-                                    {loan.lender}
-                                 </div>
-                                 {/* 残債入力 */}
-                                 <div className="flex-1 flex items-center bg-gray-50 border border-gray-200 rounded-xl px-2 h-9 focus-within:border-sky-400 focus-within:ring-1 focus-within:ring-sky-400">
-                                    <span className="text-[10px] text-gray-400 mr-0.5 shrink-0">¥</span>
-                                    <input 
-                                       type="number" 
-                                       inputMode="numeric" 
-                                       value={loan.remaining == 0 ? '' : loan.remaining} 
-                                       onChange={e => handleUpdate(loan.id, 'remaining', e.target.value.replace(/^0+(?=\d)/, ''))} 
-                                       className="w-full text-right text-xs font-bold outline-none bg-transparent text-gray-800" 
-                                       placeholder="残債"
-                                  style={{WebkitAppearance: 'none'}}                                   />
-                                 </div>
-                                 {/* 済/総回 */}
-                                 <div className="flex-1 flex items-center justify-center bg-gray-50 border border-gray-200 rounded-xl px-2 h-9 gap-1">
-                                    <input 
-                                       type="number" 
-                                       inputMode="numeric" 
-                                       value={loan.done == 0 ? '' : loan.done} 
-                                       onChange={e => handleUpdate(loan.id, 'done', e.target.value.replace(/^0+(?=\d)/, ''))} 
-                                       className="w-full text-center text-xs font-bold outline-none bg-transparent" 
-                                       placeholder="-"
-                                       style={{WebkitAppearance:'none'}}
-                                    />
-                                    <span className="text-[10px] text-gray-400 font-bold shrink-0">/</span>
-                                    <input 
-                                       type="number" 
-                                       inputMode="numeric" 
-                                       value={loan.total == 0 ? '' : loan.total} 
-                                       onChange={e => handleUpdate(loan.id, 'total', e.target.value.replace(/^0+(?=\d)/, ''))} 
-                                       className="w-full text-center text-xs font-bold outline-none bg-transparent" 
-                                       placeholder="-"
-                                       style={{WebkitAppearance:'none'}}
-                                    />
-                                    <span className="text-[9px] text-gray-400 shrink-0">回</span>
-                                 </div>
-                                 {/* 月々 */}
-                                 <div className="flex-1 flex items-center bg-gray-50 border border-gray-200 rounded-xl px-2 h-9">
-                                    <span className="text-[10px] text-gray-400 mr-0.5 shrink-0">¥</span>
-                                    <input 
-                                       type="number" 
-                                       inputMode="numeric" 
-                                       value={loan.monthly == 0 ? '' : loan.monthly} 
-                                       onChange={e => handleUpdate(loan.id, 'monthly', e.target.value.replace(/^0+(?=\d)/, ''))} 
-                                       className="w-full text-right text-xs font-bold outline-none bg-transparent" 
-                                       placeholder="月々"
-                                       style={{WebkitAppearance:'none'}}
-                                    />
-                                 </div>
-                              </div>
-                              {/* 2行目: メモ (アイコン分の左マージンを除いた幅) */}
-                              <div className="pl-11">
-                                 <input 
-                                    type="text" 
-                                    value={loan.memo} 
-                                    onChange={e => handleUpdate(loan.id, 'memo', e.target.value)} 
-                                    className="w-full text-xs bg-gray-50 border border-gray-200 rounded-xl px-3 h-9 outline-none text-left focus:border-sky-400 focus:ring-1 focus:ring-sky-400" 
-                                    placeholder="メモ"
-                                 />
-                                 {loan.updated && loan.updated !== '-' && (
-                                    <div className="text-[9px] text-gray-400 text-right mt-1 pr-1">
-                                       {loan.updated.includes('時点') ? loan.updated : '2026/04/27時点'}
-                                    </div>
-                                 )}
-                              </div>
-                           </div>
-                        )
-                     })}
-                  </div>
-                  <div className="text-[10px] text-gray-400 mt-3">※このタブの数値はアプリ内の他計算には影響しません。</div>
-               </div>
+        <div className="flex flex-col pb-48 w-full bg-gray-50 min-h-full">
+          <div className="px-4 pt-5 space-y-3">
+            {/* 残債総合計（赤枠カード） */}
+            <div className="rounded-3xl p-5 bg-white" style={{border: '3px solid #ff4d4d'}}>
+              <div className="text-sm font-bold text-slate-500 mb-1">ローン残債総合計</div>
+              <div className="text-[2.2rem] font-black leading-none" style={{color: '#ff4d4d'}}>¥{loansTotal.toLocaleString()}</div>
             </div>
-         </div>
-      )
+
+            {/* 各ローン（項目ごとに縁色付きカード） */}
+            {loans.map(loan => {
+              const bc = hexOf(loan.color);
+              return (
+                <div key={loan.id} className="rounded-2xl p-4 bg-white shadow-sm" style={{border: `2px solid ${bc}`}}>
+                  {/* 名称 + 削除 */}
+                  <div className="flex items-center gap-2 mb-3">
+                    <span className="w-9 h-9 rounded-xl flex items-center justify-center text-white text-[10px] font-black shrink-0 text-center leading-tight" style={{backgroundColor: bc}}>{loan.lender || '新規'}</span>
+                    <input type="text" value={loan.lender || ''} onChange={e => handleUpdate(loan.id, 'lender', e.target.value)} placeholder="名称" className="flex-1 min-w-0 h-9 px-3 text-sm font-bold text-slate-800 bg-slate-50 border border-gray-200 rounded-xl outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-400" />
+                    <button onClick={() => deleteLoan(loan.id)} className="w-9 h-9 rounded-xl bg-red-50 text-red-500 flex items-center justify-center shrink-0 active:bg-red-100" aria-label="削除">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 7h12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-7 0v12a1 1 0 001 1h6a1 1 0 001-1V7"/></svg>
+                    </button>
+                  </div>
+                  {/* 残債 */}
+                  <div className="flex items-center gap-3 mb-2">
+                    <span className="text-sm font-bold text-slate-600 w-12 shrink-0">残債</span>
+                    <div className="flex-1 flex items-center h-10 rounded-xl px-3 bg-slate-50 border border-gray-200 focus-within:border-sky-400 focus-within:ring-1 focus-within:ring-sky-400">
+                      <span className="text-sm text-gray-400 mr-1 shrink-0">¥</span>
+                      <input type="text" inputMode="numeric" value={amtVal(loan.remaining)} onKeyDown={e => amountKeyDown(e, (raw) => handleUpdate(loan.id, 'remaining', raw))} onChange={e => handleUpdate(loan.id, 'remaining', stripAmount(e.target.value))} placeholder="0" className="w-full text-right text-sm font-bold outline-none bg-transparent text-slate-800" />
+                    </div>
+                  </div>
+                  {/* 月々 + 返済回数 */}
+                  <div className="flex items-center gap-2 mb-2">
+                    <div className="flex-1 flex items-center h-10 rounded-xl px-3 bg-slate-50 border border-gray-200 focus-within:border-sky-400 focus-within:ring-1 focus-within:ring-sky-400">
+                      <span className="text-xs text-gray-400 mr-1 shrink-0">月々 ¥</span>
+                      <input type="text" inputMode="numeric" value={amtVal(loan.monthly)} onKeyDown={e => amountKeyDown(e, (raw) => handleUpdate(loan.id, 'monthly', raw))} onChange={e => handleUpdate(loan.id, 'monthly', stripAmount(e.target.value))} placeholder="0" className="w-full text-right text-sm font-bold outline-none bg-transparent text-slate-800" />
+                    </div>
+                    <div className="flex items-center h-10 rounded-xl px-3 bg-slate-50 border border-gray-200 gap-1 shrink-0">
+                      <input type="text" inputMode="numeric" value={cntVal(loan.done)} onChange={e => handleUpdate(loan.id, 'done', stripAmount(e.target.value))} placeholder="-" className="w-7 text-center text-sm font-bold outline-none bg-transparent text-slate-800" />
+                      <span className="text-xs text-gray-400 font-bold shrink-0">/</span>
+                      <input type="text" inputMode="numeric" value={cntVal(loan.total)} onChange={e => handleUpdate(loan.id, 'total', stripAmount(e.target.value))} placeholder="-" className="w-7 text-center text-sm font-bold outline-none bg-transparent text-slate-800" />
+                      <span className="text-xs text-gray-400 shrink-0">回</span>
+                    </div>
+                  </div>
+                  {/* メモ */}
+                  <input type="text" value={loan.memo || ''} onChange={e => handleUpdate(loan.id, 'memo', e.target.value)} placeholder="メモ" className="w-full h-10 px-3 text-sm bg-slate-50 border border-gray-200 rounded-xl outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-400 text-slate-800" />
+                  {loan.updated && loan.updated !== '-' && (
+                    <div className="text-[10px] text-gray-400 text-right mt-1.5">{loan.updated.includes('時点') ? loan.updated : loan.updated + '時点'}</div>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* 追加ボタン */}
+            <button onClick={addLoan} className="w-full h-12 rounded-2xl border-2 border-dashed border-gray-300 text-slate-500 font-bold text-sm flex items-center justify-center gap-1 active:bg-gray-100">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14"/></svg>
+              ローンを追加
+            </button>
+
+            <div className="text-[10px] text-gray-400 px-1 pb-2">※このタブの数値はアプリ内の他計算には影響しません。</div>
+          </div>
+        </div>
+      );
     };
 
     // ==========================================
@@ -4212,10 +4186,9 @@
         { id: 'd2', lender: 'D', color: 'bg-[#ea4335]', updated: '-', done: '', total: '', monthly: '', memo: '', remaining: '' } 
       ];
       
-      const loans = defaultLoans.map(defaultLoan => {
-        const savedLoan = (data?.loans || []).find(l => l.id === defaultLoan.id);
-        return savedLoan ? { ...defaultLoan, ...savedLoan } : defaultLoan;
-      });
+      // 保存済みの loans 配列があればそれを正とする（追加・削除を反映できるように）。
+      // 未保存（初回）のみ既定リストを表示する。
+      const loans = Array.isArray(data?.loans) ? data.loans : defaultLoans;
 
       const setLoans = (val) => updateField('loans', val);
 

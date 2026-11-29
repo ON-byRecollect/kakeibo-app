@@ -425,8 +425,10 @@
 
       const currentAmount = Number(localAmount || 0);
       const remaining = Math.max(0, currentAmount - spent);
-      const progressPercent = Math.min((spent / (currentAmount || 1)) * 100, 100) || 0;
-      const progressColor = progressPercent >= 90 ? 'bg-[#ea4335]' : progressPercent >= 70 ? 'bg-[#fbbc04]' : '';
+      // ホーム画面の食費バーと同じルール（HP式：残量バー／残り予算%で色分け）
+      const remainingPct = currentAmount > 0 ? ((currentAmount - spent) / currentAmount) * 100 : 100;
+      const remainingRatio = Math.max(0, Math.min(1, remainingPct / 100));
+      const barColor = remainingPct >= 35 ? '#0FBD15' : remainingPct >= 21 ? '#eab308' : '#ef4444';
 
       return (
         <div className="bg-white p-3 rounded-xl shadow-sm" style={{border: `1.5px solid ${iconColorHex || '#ff4d4d'}`}}>
@@ -465,7 +467,7 @@
                 <span>{spent.toLocaleString()}/{currentAmount.toLocaleString()}</span>
               </div>
               <div className="w-full bg-gray-200 rounded-full h-1.5">
-                <div className={`h-1.5 rounded-full transition-all ${progressColor}`} style={{width: `${progressPercent}%`, backgroundColor: progressColor ? undefined : THEME}}></div>
+                <div className="h-1.5 rounded-full transition-all" style={{width: `${remainingRatio * 100}%`, backgroundColor: barColor}}></div>
               </div>
             </div>
           )}

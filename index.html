@@ -599,7 +599,7 @@
                       </button>
                       <input type="text" value={c.text} onChange={e => setChecklist(checklist.map((x, j) => j === i ? { ...x, text: e.target.value } : x))} placeholder="例：牛乳" className={`flex-1 box-border border border-slate-200 bg-slate-50 p-3 rounded-xl text-base font-bold outline-none min-h-[48px] ${c.checked ? 'text-slate-400' : 'text-slate-800'}`} />
                       <button type="button" onClick={() => setChecklist(checklist.filter((_, j) => j !== i))} className="w-7 h-7 flex items-center justify-center text-slate-400 active:text-slate-600 shrink-0">
-                        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><circle cx="12" cy="12" r="9"/><path strokeLinecap="round" strokeLinejoin="round" d="M8 12h8"/></svg>
+                        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M6 7h12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-7 0v12a1 1 0 001 1h6a1 1 0 001-1V7"/></svg>
                       </button>
                     </div>
                   ))}
@@ -1037,8 +1037,7 @@
                       className="w-9 h-9 flex items-center justify-center text-slate-400 active:text-slate-600 shrink-0"
                     >
                       <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}>
-                        <circle cx="12" cy="12" r="9"/>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h8"/>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M6 7h12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-7 0v12a1 1 0 001 1h6a1 1 0 001-1V7"/>
                       </svg>
                     </button>
                   </div>
@@ -1104,7 +1103,7 @@
                         <div className="flex-1 min-w-0 text-[17px] font-bold text-slate-800 text-left leading-snug" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{t.text}</div>
                       </div>
                       <button onClick={(e) => { e.stopPropagation(); deleteTodo(t.id); }} className="w-8 h-8 flex items-center justify-center text-slate-400 active:text-slate-600 shrink-0">
-                        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><circle cx="12" cy="12" r="9"/><path strokeLinecap="round" strokeLinejoin="round" d="M8 12h8"/></svg>
+                        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M6 7h12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-7 0v12a1 1 0 001 1h6a1 1 0 001-1V7"/></svg>
                       </button>
                     </div>
                     {/* チェックリストの開始位置を予定テキスト（品名）に合わせる：時刻列 w-[95px] + gap-3(12px) = 107px 分インデント */}
@@ -1147,7 +1146,7 @@
                   )}
                   {/* 削除 */}
                   <button onClick={(e) => { e.stopPropagation(); deleteTodo(t.id); }} className="w-8 h-8 flex items-center justify-center text-slate-400 active:text-slate-600 shrink-0">
-                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><circle cx="12" cy="12" r="9"/><path strokeLinecap="round" strokeLinejoin="round" d="M8 12h8"/></svg>
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M6 7h12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-7 0v12a1 1 0 001 1h6a1 1 0 001-1V7"/></svg>
                   </button>
                 </div>
               );
@@ -1532,9 +1531,10 @@
 <div className="mt-5 flex gap-3">
   {editDelivery && (
     <button 
-      onClick={handleDelete} 
-      className="flex-1 py-3.5 rounded-xl font-black text-base text-white bg-[#ea4335] active:opacity-80"
+      onClick={handleDelete}
+      className="flex-1 py-3.5 rounded-xl font-black text-base text-white bg-[#ea4335] active:opacity-80 flex items-center justify-center gap-1.5"
     >
+      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 7h12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-7 0v12a1 1 0 001 1h6a1 1 0 001-1V7"/></svg>
       削除
     </button>
   )}
@@ -1886,7 +1886,7 @@
                       </div>
                       <div className="flex gap-1 shrink-0">
                         <button onClick={() => startEditBaseball(b)} className="text-xs bg-white border border-slate-200 px-2 py-1 rounded-lg font-bold text-slate-600 active:opacity-70">編集</button>
-                        <button onClick={() => deleteBaseball(b.id)} className="text-xs bg-[#ea4335] px-2 py-1 rounded-lg font-bold text-white active:opacity-70">削除</button>
+                        <button onClick={() => deleteBaseball(b.id)} className="text-xs bg-[#ea4335] px-2 py-1 rounded-lg font-bold text-white active:opacity-70 inline-flex items-center gap-1"><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 7h12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-7 0v12a1 1 0 001 1h6a1 1 0 001-1V7"/></svg>削除</button>
                       </div>
                     </div>
                   ))}
@@ -1939,7 +1939,7 @@
                       </div>
                       <div className="flex gap-1 shrink-0">
                         <button onClick={() => startEditGarbage(g)} className="text-xs bg-white border border-slate-200 px-2 py-1 rounded-lg font-bold text-slate-600 active:opacity-70">編集</button>
-                        <button onClick={() => deleteGarbage(g.id)} className="text-xs bg-[#ea4335] px-2 py-1 rounded-lg font-bold text-white active:opacity-70">削除</button>
+                        <button onClick={() => deleteGarbage(g.id)} className="text-xs bg-[#ea4335] px-2 py-1 rounded-lg font-bold text-white active:opacity-70 inline-flex items-center gap-1"><svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 7h12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-7 0v12a1 1 0 001 1h6a1 1 0 001-1V7"/></svg>削除</button>
                       </div>
                     </div>
                   ))}
@@ -2598,7 +2598,7 @@
                 )}
 
                 <div className="flex gap-2 pt-1">
-                  <button onClick={() => { if(window.confirm('固定費「' + editFixedItem.name + '」を削除しますか？')) { handleDeleteFixed(editFixedItem.id); setEditFixedItem(null); }}} className="flex-1 h-12 rounded-xl font-bold text-white bg-[#ea4335] active:opacity-80">削除</button>
+                  <button onClick={() => { if(window.confirm('固定費「' + editFixedItem.name + '」を削除しますか？')) { handleDeleteFixed(editFixedItem.id); setEditFixedItem(null); }}} className="flex-1 h-12 rounded-xl font-bold text-white bg-[#ea4335] active:opacity-80 flex items-center justify-center gap-1.5"><svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 7h12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-7 0v12a1 1 0 001 1h6a1 1 0 001-1V7"/></svg>削除</button>
                   <button onClick={saveEditFixed} className="flex-1 h-12 rounded-xl font-bold text-white active:opacity-80" style={{backgroundColor: THEME}}>保存</button>
                 </div>
               </div>
@@ -2784,7 +2784,7 @@
                       ))}
                     </div>
                     <div className="flex gap-2 pt-2">
-                      <button onClick={() => deleteEditedExpense(editingExpense.id)} className="flex-1 h-12 rounded-xl font-bold text-white bg-red-500 active:opacity-80">削除</button>
+                      <button onClick={() => deleteEditedExpense(editingExpense.id)} className="flex-1 h-12 rounded-xl font-bold text-white bg-red-500 active:opacity-80 flex items-center justify-center gap-1.5"><svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 7h12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-7 0v12a1 1 0 001 1h6a1 1 0 001-1V7"/></svg>削除</button>
                       <button onClick={saveEditedExpense} className="flex-[2] h-12 rounded-xl font-bold text-white active:opacity-80" style={{backgroundColor: THEME}}>保存</button>
                     </div>
                   </div>
@@ -3485,11 +3485,11 @@
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7"/></svg>
               </button>
               <span className="text-lg font-black text-slate-800 flex-1">本棚</span>
-              <button onClick={() => fileRef.current && fileRef.current.click()} disabled={busy} className="px-3 h-9 rounded-full text-sm font-bold text-white active:opacity-60 disabled:opacity-50 shrink-0" style={{ backgroundColor: THEME }}>
+              <button onClick={() => fileRef.current && fileRef.current.click()} disabled={busy} className="px-3 h-9 rounded-[14px] text-sm font-bold text-white active:opacity-60 disabled:opacity-50 shrink-0" style={{ backgroundColor: THEME }}>
                 {busy ? '保存中…' : '表紙を追加'}
               </button>
               {books.length > 0 && (
-                <button onClick={() => setEditMode(v => !v)} className="px-4 h-9 rounded-full text-sm font-bold active:opacity-60 shrink-0" style={editMode ? {backgroundColor: THEME, color: '#fff'} : {backgroundColor: '#f1f5f9', color: '#475569'}}>
+                <button onClick={() => setEditMode(v => !v)} className="px-4 h-9 rounded-[14px] text-sm font-bold active:opacity-60 shrink-0" style={editMode ? {backgroundColor: THEME, color: '#fff'} : {backgroundColor: '#f1f5f9', color: '#475569'}}>
                   {editMode ? '完了' : '編集'}
                 </button>
               )}
@@ -3498,7 +3498,7 @@
               <div className="flex gap-1.5 mt-3">
                 {filterButtons.map(b => (
                   <button key={b.key} onClick={b.onClick}
-                    className="flex-1 h-9 rounded-full text-[13px] font-bold whitespace-nowrap active:opacity-70 transition-colors"
+                    className="flex-1 h-9 rounded-[14px] text-[13px] font-bold whitespace-nowrap active:opacity-70 transition-colors"
                     style={b.active ? { backgroundColor: b.color, color: '#fff' } : { backgroundColor: '#f1f5f9', color: '#475569' }}>
                     {b.label}
                   </button>
@@ -3524,7 +3524,7 @@
                     )}
                     <button
                       onClick={(e) => { e.stopPropagation(); toggleCompleted(book); }}
-                      className="absolute top-1.5 right-1.5 px-2 py-[3px] rounded-full text-[10px] font-black shadow"
+                      className="absolute top-1.5 right-1.5 px-2 py-[3px] rounded-md text-[10px] font-black shadow"
                       style={book.completed ? {backgroundColor: THEME, color: '#fff'} : {backgroundColor: 'rgba(255,255,255,0.92)', color: '#64748b'}}
                     >
                       {book.completed ? '完結' : '未完結'}
@@ -3543,12 +3543,12 @@
                     {editMode && (
                       <button onClick={(e) => { e.stopPropagation(); deleteBook(book); }}
                         className="absolute top-1.5 left-1.5 w-7 h-7 rounded-full bg-red-500 text-white flex items-center justify-center shadow active:opacity-70">
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 7h12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-7 0v12a1 1 0 001 1h6a1 1 0 001-1V7"/></svg>
                       </button>
                     )}
                     {editMode && (
                       <button onClick={(e) => { e.stopPropagation(); replaceRef.current = book.id; replaceInputRef.current && replaceInputRef.current.click(); }}
-                        className="absolute bottom-1.5 left-1/2 -translate-x-1/2 px-2.5 py-[4px] rounded-full bg-black/70 text-white text-[10px] font-bold whitespace-nowrap leading-none active:opacity-70">
+                        className="absolute bottom-1.5 left-1/2 -translate-x-1/2 px-2.5 py-[4px] rounded-md bg-black/70 text-white text-[10px] font-bold whitespace-nowrap leading-none active:opacity-70">
                         画像を変更
                       </button>
                     )}
@@ -3619,11 +3619,11 @@
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7"/></svg>
             </button>
             <span className="text-lg font-black text-slate-800 flex-1">詳細</span>
-            <button onClick={() => fileRef.current && fileRef.current.click()} disabled={busy} className="px-3 h-9 rounded-full text-sm font-bold text-white active:opacity-60 disabled:opacity-50 shrink-0" style={{ backgroundColor: THEME }}>
+            <button onClick={() => fileRef.current && fileRef.current.click()} disabled={busy} className="px-3 h-9 rounded-[14px] text-sm font-bold text-white active:opacity-60 disabled:opacity-50 shrink-0" style={{ backgroundColor: THEME }}>
               {busy ? '保存中…' : '画像を追加'}
             </button>
             {details.length > 0 && (
-              <button onClick={() => setEditMode(v => !v)} className="px-4 h-9 rounded-full text-sm font-bold active:opacity-60 shrink-0" style={editMode ? {backgroundColor: THEME, color: '#fff'} : {backgroundColor: '#f1f5f9', color: '#475569'}}>
+              <button onClick={() => setEditMode(v => !v)} className="px-4 h-9 rounded-[14px] text-sm font-bold active:opacity-60 shrink-0" style={editMode ? {backgroundColor: THEME, color: '#fff'} : {backgroundColor: '#f1f5f9', color: '#475569'}}>
                 {editMode ? '完了' : '編集'}
               </button>
             )}
@@ -3644,7 +3644,7 @@
                     {editMode && (
                       <button onClick={(e) => { e.stopPropagation(); deleteDetail(d); }}
                         className="absolute top-1.5 left-1.5 w-7 h-7 rounded-full bg-red-500 text-white flex items-center justify-center shadow active:opacity-70">
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 7h12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-7 0v12a1 1 0 001 1h6a1 1 0 001-1V7"/></svg>
                       </button>
                     )}
                   </div>
@@ -3848,19 +3848,19 @@
             <span className="text-lg font-black text-slate-800 flex-1">{activeCat ? activeCat.label : 'お気に入り'}</span>
             {editMode ? (
               <>
-                <button onClick={deleteSelected} disabled={busy || selected.length === 0} className="px-3 h-9 rounded-full text-sm font-bold text-white active:opacity-60 disabled:opacity-40 shrink-0 flex items-center gap-1" style={{ backgroundColor: '#ef4444' }}>
+                <button onClick={deleteSelected} disabled={busy || selected.length === 0} className="px-3 h-9 rounded-[14px] text-sm font-bold text-white active:opacity-60 disabled:opacity-40 shrink-0 flex items-center gap-1" style={{ backgroundColor: '#ef4444' }}>
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 7h12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-7 0v12a1 1 0 001 1h6a1 1 0 001-1V7"/></svg>
                   削除{selected.length > 0 ? `(${selected.length})` : ''}
                 </button>
-                <button onClick={toggleEdit} className="px-4 h-9 rounded-full text-sm font-bold active:opacity-60 shrink-0" style={{backgroundColor: THEME, color: '#fff'}}>完了</button>
+                <button onClick={toggleEdit} className="px-4 h-9 rounded-[14px] text-sm font-bold active:opacity-60 shrink-0" style={{backgroundColor: THEME, color: '#fff'}}>完了</button>
               </>
             ) : (
               <>
-                <button onClick={() => fileRef.current && fileRef.current.click()} disabled={busy} className="px-3 h-9 rounded-full text-sm font-bold text-white active:opacity-60 disabled:opacity-50 shrink-0" style={{ backgroundColor: THEME }}>
+                <button onClick={() => fileRef.current && fileRef.current.click()} disabled={busy} className="px-3 h-9 rounded-[14px] text-sm font-bold text-white active:opacity-60 disabled:opacity-50 shrink-0" style={{ backgroundColor: THEME }}>
                   {busy ? '保存中…' : '画像を追加'}
                 </button>
                 {items.length > 0 && (
-                  <button onClick={toggleEdit} className="px-4 h-9 rounded-full text-sm font-bold active:opacity-60 shrink-0" style={{backgroundColor: '#f1f5f9', color: '#475569'}}>編集</button>
+                  <button onClick={toggleEdit} className="px-4 h-9 rounded-[14px] text-sm font-bold active:opacity-60 shrink-0" style={{backgroundColor: '#f1f5f9', color: '#475569'}}>編集</button>
                 )}
               </>
             )}
@@ -3888,13 +3888,13 @@
                     {isSel && <div className="absolute inset-0 bg-sky-500/25 pointer-events-none" />}
                     {!editMode && urlEnabled && (it.url ? (
                       <button onClick={(e) => { e.stopPropagation(); openUrl(it.url); }}
-                        className="absolute bottom-0 left-0 right-0 text-white text-xs font-bold px-2 py-1.5 flex items-center gap-1 active:opacity-70" style={{ backgroundColor: THEME }}>
+                        className="absolute bottom-1.5 left-1.5 right-1.5 text-white text-xs font-bold px-2.5 py-1.5 rounded-[10px] shadow-md flex items-center gap-1 active:opacity-70" style={{ backgroundColor: THEME }}>
                         <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 010 5.656l-3 3a4 4 0 01-5.656-5.656l1.5-1.5M10.172 13.828a4 4 0 010-5.656l3-3a4 4 0 015.656 5.656l-1.5 1.5"/></svg>
                         <span className="truncate">リンクを開く</span>
                       </button>
                     ) : (
                       <button onClick={(e) => { e.stopPropagation(); editUrl(it); }}
-                        className="absolute bottom-0 left-0 right-0 bg-black/40 text-white text-xs font-bold px-2 py-1.5 flex items-center gap-1 active:opacity-70">
+                        className="absolute bottom-1.5 left-1.5 right-1.5 bg-black/50 text-white text-xs font-bold px-2.5 py-1.5 rounded-[10px] shadow-md flex items-center gap-1 active:opacity-70">
                         <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
                         <span className="truncate">リンクを追加</span>
                       </button>
@@ -3906,7 +3906,7 @@
                         </span>
                         {urlEnabled && (
                           <button onClick={(e) => { e.stopPropagation(); editUrl(it); }}
-                            className="absolute bottom-0 left-0 right-0 bg-black/55 text-white text-xs font-bold px-2 py-1.5 flex items-center gap-1 active:opacity-70">
+                            className="absolute bottom-1.5 left-1.5 right-1.5 bg-black/60 text-white text-xs font-bold px-2.5 py-1.5 rounded-[10px] shadow-md flex items-center gap-1 active:opacity-70">
                             <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 010 5.656l-3 3a4 4 0 01-5.656-5.656l1.5-1.5M10.172 13.828a4 4 0 010-5.656l3-3a4 4 0 015.656 5.656l-1.5 1.5"/></svg>
                             <span className="truncate">{it.url ? 'URLを編集' : 'URLを追加'}</span>
                           </button>
@@ -3959,12 +3959,12 @@
               {urlEnabled && (
                 <div className="absolute left-5 flex items-center gap-2" style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 24px)' }}>
                   {items[viewerIdx].url && (
-                    <button onClick={(e) => { e.stopPropagation(); openUrl(items[viewerIdx].url); }} className="h-10 px-4 rounded-full text-white text-sm font-bold flex items-center gap-1.5 shadow active:opacity-70" style={{ backgroundColor: THEME }}>
+                    <button onClick={(e) => { e.stopPropagation(); openUrl(items[viewerIdx].url); }} className="h-10 px-4 rounded-[14px] text-white text-sm font-bold flex items-center gap-1.5 shadow active:opacity-70" style={{ backgroundColor: THEME }}>
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 010 5.656l-3 3a4 4 0 01-5.656-5.656l1.5-1.5M10.172 13.828a4 4 0 010-5.656l3-3a4 4 0 015.656 5.656l-1.5 1.5"/></svg>
                       リンクを開く
                     </button>
                   )}
-                  <button onClick={(e) => { e.stopPropagation(); editUrl(items[viewerIdx]); }} className="h-10 px-4 rounded-full bg-black/45 text-white text-sm font-bold flex items-center gap-1.5 shadow ring-1 ring-white/30 active:opacity-70">
+                  <button onClick={(e) => { e.stopPropagation(); editUrl(items[viewerIdx]); }} className="h-10 px-4 rounded-[14px] bg-black/45 text-white text-sm font-bold flex items-center gap-1.5 shadow ring-1 ring-white/30 active:opacity-70">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z"/></svg>
                     {items[viewerIdx].url ? 'URLを編集' : 'URLを追加'}
                   </button>

@@ -2152,7 +2152,7 @@
     // ==========================================
     // 2. 固定タブ
     // ==========================================
-    const FixedTab = ({ fixedCosts, setFixedCosts, handleDeleteFixed, displayYearMonth, currentYearMonth, safeBudgets, currentElectricBudget, currentGasBudget, prevElectricBudget, prevGasBudget, utilityPaid, toggleUtilityPaid, monthlySpents, prevMonthlySpents, prevYM, prevMonth, nextMonth, handleAddData, expenses, handleDeleteExpense, todayDay, subSection, showFixedInput, setShowFixedInput }) => {
+    const FixedTab = ({ fixedCosts, setFixedCosts, handleDeleteFixed, displayYearMonth, currentYearMonth, safeBudgets, currentElectricBudget, currentGasBudget, prevElectricBudget, prevGasBudget, utilityPaid, toggleUtilityPaid, onTogglePaid, monthlySpents, prevMonthlySpents, prevYM, prevMonth, nextMonth, handleAddData, expenses, handleDeleteExpense, todayDay, subSection, showFixedInput, setShowFixedInput }) => {
       // 支出入力フォームの状態
       const [expAmount, setExpAmount] = useState('');
       const [expCategory, setExpCategory] = useState('');
@@ -2254,6 +2254,7 @@
       const recentExpenses = [...expenses].reverse().slice(0, 5);
 
       const togglePaid = (id, targetYM) => {
+        if (onTogglePaid) { onTogglePaid(id, targetYM); return; }
         setFixedCosts(fixedCosts.map(cost => {
           if (cost.id === id) {
             const paidMonths = cost.paidMonths || [];
@@ -2671,8 +2672,8 @@
           alert('有効な日付を入力してください');
           return;
         }
-        const newExpenses = expenses.map(e => e.id === editingExpense.id ? editingExpense : e);
-        props.setExpenses(newExpenses);
+        if (props.updateExpense) { props.updateExpense(editingExpense); }
+        else { props.setExpenses(expenses.map(e => e.id === editingExpense.id ? editingExpense : e)); }
         setEditingExpense(null);
       };
 
@@ -4183,10 +4184,61 @@
 
       const handleUtilityBudgetChange = handleBudgetChange;
 
+      // ── 残金自動調整ヘルパー（支払い済み・食費入力に連動して現金資産を増減） ──
+      const LABEL_TO_CASH_ID = { '予': 'yo', '松': 'matsu', '新': 'shin', 'か': 'ka', 'Ⅲ': 'three', 'P': 'p', 'IC': 'ic', 'ac': 'ac', '現': 'gen' };
+      const FOOD_CATS = ['外食', '自炊'];
+      // deltas: { 口座ラベル: 引く金額 }（マイナスで足し戻し）。複数口座をまとめて1回で反映。
+      const applyCashDeltas = (deltas) => {
+        const base = cashAssets || {};
+        const next = { ...base };
+        let changed = false;
+        Object.keys(deltas).forEach(label => {
+          const id = LABEL_TO_CASH_ID[label];
+          const sub = Number(deltas[label] || 0);
+          if (!id || !sub) return;
+          const v = Number(next[id] || 0) - sub;
+          next[id] = v === 0 ? '' : v;
+          changed = true;
+        });
+        if (changed) setCashAssets(next);
+      };
+      const adjustCashByLabel = (label, sub) => { if (label && Number(sub)) applyCashDeltas({ [label]: Number(sub) }); };
+      // 食費はその月の「食費予算」に設定された口座から引く（日々の食費入力は口座情報を持たないため）
+      const foodAccountForYM = (ym) => (((utilityBudgets[ym] && utilityBudgets[ym].food) || safeBudgets.food) || {}).account;
+
       const toggleUtilityPaid = (category, ym) => {
          const currentList = utilityPaid[category] || [];
-         const newList = currentList.includes(ym) ? currentList.filter(m => m !== ym) : [...currentList, ym];
+         const wasPaid = currentList.includes(ym);
+         const newList = wasPaid ? currentList.filter(m => m !== ym) : [...currentList, ym];
          updateField('utilityPaid', { ...utilityPaid, [category]: newList });
+         // 支払い済み↔未払いに応じて、その月の予算額を該当口座の残金から増減
+         const b = (utilityBudgets[ym] && utilityBudgets[ym][category]) || safeBudgets[category] || {};
+         adjustCashByLabel(b.account, wasPaid ? -Number(b.amount || 0) : Number(b.amount || 0));
+      };
+
+      // 固定費の支払い済みトグル（残金増減込み・各入口を一本化）
+      const toggleFixedPaid = (id, targetYM) => {
+         const cost = fixedCosts.find(c => c.id === id);
+         if (!cost) return;
+         const wasPaid = (cost.paidMonths || []).includes(targetYM);
+         setFixedCosts(fixedCosts.map(c => c.id === id
+           ? { ...c, paidMonths: wasPaid ? (c.paidMonths || []).filter(m => m !== targetYM) : [...(c.paidMonths || []), targetYM] }
+           : c));
+         adjustCashByLabel(cost.accountLabel, wasPaid ? -Number(cost.amount || 0) : Number(cost.amount || 0));
+      };
+
+      // 支出の編集（食費なら差額を残金に反映）
+      const updateExpense = (newExpense) => {
+         const old = expenses.find(e => e.id === newExpense.id);
+         setExpenses(expenses.map(e => e.id === newExpense.id ? newExpense : e));
+         const oldFood = (old && FOOD_CATS.includes(old.category)) ? Number(old.amount || 0) : 0;
+         const newFood = FOOD_CATS.includes(newExpense.category) ? Number(newExpense.amount || 0) : 0;
+         if (!oldFood && !newFood) return;
+         const deltas = {};
+         const addDelta = (label, sub) => { if (label && sub) deltas[label] = (deltas[label] || 0) + sub; };
+         addDelta(old ? foodAccountForYM(old.yearMonth) : null, -oldFood);
+         addDelta(foodAccountForYM(newExpense.yearMonth), newFood);
+         applyCashDeltas(deltas);
       };
 
       const defaultLoans = [
@@ -4260,13 +4312,21 @@
             isPaid: false, paidMonths: [], timing: newData.timing, yearMonth: newData.yearMonth
           }]);
         } else {
-          setExpenses([...expenses, { id: Date.now(), amount: newData.amount, category: newData.category, day: newData.day, yearMonth: newData.yearMonth, accountLabel: newData.accountLabel }]);
+          const exp = { id: Date.now(), amount: newData.amount, category: newData.category, day: newData.day, yearMonth: newData.yearMonth, accountLabel: newData.accountLabel };
+          setExpenses([...expenses, exp]);
+          // 食費は入力実額を食費口座の残金から引く
+          if (FOOD_CATS.includes(exp.category)) adjustCashByLabel(foodAccountForYM(exp.yearMonth), Number(exp.amount || 0));
         }
         showAddToast();
       };
 
       const handleDeleteFixed = (id) => setFixedCosts(fixedCosts.filter(cost => cost.id !== id));
-      const handleDeleteExpense = (id) => setExpenses(expenses.filter(expense => expense.id !== id));
+      const handleDeleteExpense = (id) => {
+        const e = expenses.find(x => x.id === id);
+        setExpenses(expenses.filter(expense => expense.id !== id));
+        // 食費を削除したら残金に戻す
+        if (e && FOOD_CATS.includes(e.category)) adjustCashByLabel(foodAccountForYM(e.yearMonth), -Number(e.amount || 0));
+      };
 
       // ============================================================
       // 家計簿ページ（新デザイン）
@@ -4467,9 +4527,9 @@
                 {kakeiboSubPage === 'point' && <AssetTab fixedCosts={fixedCosts} currentYearMonth={currentYearMonth} safeBudgets={safeBudgets} currentElectricBudget={realCurrentElectricBudget} currentGasBudget={realCurrentGasBudget} prevElectricBudget={prevRealCurrentElectricBudget} prevGasBudget={prevRealCurrentGasBudget} monthlySpents={realCurrentMonthlySpents} prevMonthlySpents={prevRealCurrentMonthlySpents} utilityPaid={utilityPaid} cashAssets={cashAssets} setCashAssets={setCashAssets} pointAssets={pointAssets} setPointAssets={setPointAssets} borrowingAssets={borrowingAssets} setBorrowingAssets={setBorrowingAssets} physicalAssets={physicalAssets} setPhysicalAssets={setPhysicalAssets} onLogout={onLogout} subSection="point" lastEditedDate={lastEditedDate} />}
                 {kakeiboSubPage === 'borrow' && <AssetTab fixedCosts={fixedCosts} currentYearMonth={currentYearMonth} safeBudgets={safeBudgets} currentElectricBudget={realCurrentElectricBudget} currentGasBudget={realCurrentGasBudget} prevElectricBudget={prevRealCurrentElectricBudget} prevGasBudget={prevRealCurrentGasBudget} monthlySpents={realCurrentMonthlySpents} prevMonthlySpents={prevRealCurrentMonthlySpents} utilityPaid={utilityPaid} cashAssets={cashAssets} setCashAssets={setCashAssets} pointAssets={pointAssets} setPointAssets={setPointAssets} borrowingAssets={borrowingAssets} setBorrowingAssets={setBorrowingAssets} physicalAssets={physicalAssets} setPhysicalAssets={setPhysicalAssets} onLogout={onLogout} subSection="borrow" lastEditedDate={lastEditedDate} />}
                 {kakeiboSubPage === 'physical' && <AssetTab fixedCosts={fixedCosts} currentYearMonth={currentYearMonth} safeBudgets={safeBudgets} currentElectricBudget={realCurrentElectricBudget} currentGasBudget={realCurrentGasBudget} prevElectricBudget={prevRealCurrentElectricBudget} prevGasBudget={prevRealCurrentGasBudget} monthlySpents={realCurrentMonthlySpents} prevMonthlySpents={prevRealCurrentMonthlySpents} utilityPaid={utilityPaid} cashAssets={cashAssets} setCashAssets={setCashAssets} pointAssets={pointAssets} setPointAssets={setPointAssets} borrowingAssets={borrowingAssets} setBorrowingAssets={setBorrowingAssets} physicalAssets={physicalAssets} setPhysicalAssets={setPhysicalAssets} onLogout={onLogout} subSection="physical" lastEditedDate={lastEditedDate} />}
-                {kakeiboSubPage === 'fixed_all' && <FixedTab fixedCosts={fixedCosts} setFixedCosts={setFixedCosts} handleDeleteFixed={handleDeleteFixed} displayYearMonth={displayYearMonth} currentYearMonth={currentYearMonth} safeBudgets={{...safeBudgets, food: currentFoodBudget, transport: currentTransportBudget}} currentElectricBudget={currentElectricBudget} currentGasBudget={currentGasBudget} prevElectricBudget={prevElectricBudget} prevGasBudget={prevGasBudget} utilityPaid={utilityPaid} toggleUtilityPaid={toggleUtilityPaid} monthlySpents={monthlySpents} prevMonthlySpents={prevMonthlySpents} prevYM={prevYM} prevMonth={prevMonth} nextMonth={nextMonth} handleAddData={handleAddData} expenses={expenses} handleDeleteExpense={handleDeleteExpense} todayDay={todayDay} subSection="fixed_all" showFixedInput={showFixedInput} setShowFixedInput={setShowFixedInput} />}
-                {kakeiboSubPage === 'fixed_input' && <FixedTab fixedCosts={fixedCosts} setFixedCosts={setFixedCosts} handleDeleteFixed={handleDeleteFixed} displayYearMonth={displayYearMonth} currentYearMonth={currentYearMonth} safeBudgets={{...safeBudgets, food: currentFoodBudget, transport: currentTransportBudget}} currentElectricBudget={currentElectricBudget} currentGasBudget={currentGasBudget} prevElectricBudget={prevElectricBudget} prevGasBudget={prevGasBudget} utilityPaid={utilityPaid} toggleUtilityPaid={toggleUtilityPaid} monthlySpents={monthlySpents} prevMonthlySpents={prevMonthlySpents} prevYM={prevYM} prevMonth={prevMonth} nextMonth={nextMonth} handleAddData={handleAddData} expenses={expenses} handleDeleteExpense={handleDeleteExpense} todayDay={todayDay} subSection="fixed_input" />}
-                {kakeiboSubPage === 'variable' && <VariableTab expenses={expenses} displayYearMonth={displayYearMonth} todayDay={todayDay} safeBudgets={{...safeBudgets, food: currentFoodBudget, transport: currentTransportBudget}} currentElectricBudget={currentElectricBudget} currentGasBudget={currentGasBudget} handleBudgetChange={handleBudgetChange} handleUtilityBudgetChange={handleUtilityBudgetChange} monthlySpents={monthlySpents} prevMonth={prevMonth} nextMonth={nextMonth} setExpenses={setExpenses} handleDeleteExpense={handleDeleteExpense} />}
+                {kakeiboSubPage === 'fixed_all' && <FixedTab fixedCosts={fixedCosts} setFixedCosts={setFixedCosts} handleDeleteFixed={handleDeleteFixed} displayYearMonth={displayYearMonth} currentYearMonth={currentYearMonth} safeBudgets={{...safeBudgets, food: currentFoodBudget, transport: currentTransportBudget}} currentElectricBudget={currentElectricBudget} currentGasBudget={currentGasBudget} prevElectricBudget={prevElectricBudget} prevGasBudget={prevGasBudget} utilityPaid={utilityPaid} toggleUtilityPaid={toggleUtilityPaid} onTogglePaid={toggleFixedPaid} monthlySpents={monthlySpents} prevMonthlySpents={prevMonthlySpents} prevYM={prevYM} prevMonth={prevMonth} nextMonth={nextMonth} handleAddData={handleAddData} expenses={expenses} handleDeleteExpense={handleDeleteExpense} todayDay={todayDay} subSection="fixed_all" showFixedInput={showFixedInput} setShowFixedInput={setShowFixedInput} />}
+                {kakeiboSubPage === 'fixed_input' && <FixedTab fixedCosts={fixedCosts} setFixedCosts={setFixedCosts} handleDeleteFixed={handleDeleteFixed} displayYearMonth={displayYearMonth} currentYearMonth={currentYearMonth} safeBudgets={{...safeBudgets, food: currentFoodBudget, transport: currentTransportBudget}} currentElectricBudget={currentElectricBudget} currentGasBudget={currentGasBudget} prevElectricBudget={prevElectricBudget} prevGasBudget={prevGasBudget} utilityPaid={utilityPaid} toggleUtilityPaid={toggleUtilityPaid} onTogglePaid={toggleFixedPaid} monthlySpents={monthlySpents} prevMonthlySpents={prevMonthlySpents} prevYM={prevYM} prevMonth={prevMonth} nextMonth={nextMonth} handleAddData={handleAddData} expenses={expenses} handleDeleteExpense={handleDeleteExpense} todayDay={todayDay} subSection="fixed_input" />}
+                {kakeiboSubPage === 'variable' && <VariableTab expenses={expenses} displayYearMonth={displayYearMonth} todayDay={todayDay} safeBudgets={{...safeBudgets, food: currentFoodBudget, transport: currentTransportBudget}} currentElectricBudget={currentElectricBudget} currentGasBudget={currentGasBudget} handleBudgetChange={handleBudgetChange} handleUtilityBudgetChange={handleUtilityBudgetChange} monthlySpents={monthlySpents} prevMonth={prevMonth} nextMonth={nextMonth} setExpenses={setExpenses} updateExpense={updateExpense} handleDeleteExpense={handleDeleteExpense} />}
                 {kakeiboSubPage === 'loan' && <LoanTab loans={loans} setLoans={setLoans} />}
                 {kakeiboSubPage === 'total' && <TotalTab expenses={expenses} utilityBudgets={utilityBudgets} safeBudgets={safeBudgets} fixedCosts={fixedCosts} />}
               </div>
@@ -4590,8 +4650,7 @@
                                 toggleUtilityPaid('gas', c.isCarry ? prevYMForUnpaid : currentYearMonth);
                               } else {
                                 const targetYM = c.isCarry ? prevYMForUnpaid : currentYearMonth;
-                                const updated = fixedCosts.map(fc => fc.id === c.id ? { ...fc, paidMonths: [...(fc.paidMonths || []), targetYM] } : fc);
-                                setFixedCosts(updated);
+                                toggleFixedPaid(c.id, targetYM);
                               }
                             }}
                             className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center active:bg-slate-200 shrink-0"
@@ -4634,7 +4693,7 @@
       const renderKakeiboContent = () => {
         switch(activeTab) {
           case '資産': return <AssetTab fixedCosts={fixedCosts} currentYearMonth={currentYearMonth} safeBudgets={safeBudgets} currentElectricBudget={realCurrentElectricBudget} currentGasBudget={realCurrentGasBudget} prevElectricBudget={prevRealCurrentElectricBudget} prevGasBudget={prevRealCurrentGasBudget} monthlySpents={realCurrentMonthlySpents} prevMonthlySpents={prevRealCurrentMonthlySpents} utilityPaid={utilityPaid} cashAssets={cashAssets} setCashAssets={setCashAssets} pointAssets={pointAssets} setPointAssets={setPointAssets} borrowingAssets={borrowingAssets} setBorrowingAssets={setBorrowingAssets} physicalAssets={physicalAssets} setPhysicalAssets={setPhysicalAssets} onLogout={onLogout} />;
-          case '固定': return <FixedTab fixedCosts={fixedCosts} setFixedCosts={setFixedCosts} handleDeleteFixed={handleDeleteFixed} displayYearMonth={displayYearMonth} currentYearMonth={currentYearMonth} safeBudgets={{...safeBudgets, food: currentFoodBudget, transport: currentTransportBudget}} currentElectricBudget={currentElectricBudget} currentGasBudget={currentGasBudget} prevElectricBudget={prevElectricBudget} prevGasBudget={prevGasBudget} utilityPaid={utilityPaid} toggleUtilityPaid={toggleUtilityPaid} monthlySpents={monthlySpents} prevMonthlySpents={prevMonthlySpents} prevYM={prevYM} prevMonth={prevMonth} nextMonth={nextMonth} handleAddData={handleAddData} expenses={expenses} handleDeleteExpense={handleDeleteExpense} todayDay={todayDay} subSection={kakeiboSubPage} />;
+          case '固定': return <FixedTab fixedCosts={fixedCosts} setFixedCosts={setFixedCosts} handleDeleteFixed={handleDeleteFixed} displayYearMonth={displayYearMonth} currentYearMonth={currentYearMonth} safeBudgets={{...safeBudgets, food: currentFoodBudget, transport: currentTransportBudget}} currentElectricBudget={currentElectricBudget} currentGasBudget={currentGasBudget} prevElectricBudget={prevElectricBudget} prevGasBudget={prevGasBudget} utilityPaid={utilityPaid} toggleUtilityPaid={toggleUtilityPaid} onTogglePaid={toggleFixedPaid} monthlySpents={monthlySpents} prevMonthlySpents={prevMonthlySpents} prevYM={prevYM} prevMonth={prevMonth} nextMonth={nextMonth} handleAddData={handleAddData} expenses={expenses} handleDeleteExpense={handleDeleteExpense} todayDay={todayDay} subSection={kakeiboSubPage} />;
           case '変動費': return <VariableTab expenses={expenses} displayYearMonth={displayYearMonth} todayDay={todayDay} safeBudgets={{...safeBudgets, food: currentFoodBudget, transport: currentTransportBudget}} currentElectricBudget={currentElectricBudget} currentGasBudget={currentGasBudget} handleBudgetChange={handleBudgetChange} handleUtilityBudgetChange={handleUtilityBudgetChange} monthlySpents={monthlySpents} prevMonth={prevMonth} nextMonth={nextMonth} setExpenses={setExpenses} handleDeleteExpense={handleDeleteExpense} handleAddData={handleAddData} />;
           case 'ローン': return <LoanTab loans={loans} setLoans={setLoans} />;
           case '累計': return <TotalTab expenses={expenses} utilityBudgets={utilityBudgets} safeBudgets={safeBudgets} fixedCosts={fixedCosts} />;

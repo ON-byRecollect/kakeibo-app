@@ -4709,7 +4709,7 @@
             {renderContent()}
           </div>
           {/* ── タブバー: 各アイコンを独立した丸アイコンで表示（日付矢印は矢印単体・丸なし） ── */}
-          <nav className="fixed bottom-0 w-full max-w-[100vw] z-50" style={{fontFamily: '-apple-system, "Helvetica Neue", Arial, sans-serif', paddingBottom: 'env(safe-area-inset-bottom, 12px)'}}>
+          <nav className="fixed bottom-0 w-full max-w-[100vw] z-50" style={{fontFamily: '-apple-system, "Helvetica Neue", Arial, sans-serif', paddingBottom: 'env(safe-area-inset-bottom, 12px)', backgroundColor: '#ffffff', boxShadow: '0 -1px 10px rgba(0,0,0,0.08)'}}>
             {/* ── 食費バー（当月：実支出/予算・HP式）丸アイコンの上に常時表示 ── */}
             {(() => {
               const foodSpent = realCurrentMonthlySpents.food;

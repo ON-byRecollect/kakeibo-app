@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://unpkg.com" crossorigin>
   <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin>
-  <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://zxcrkxlytattrioidojt.supabase.co" crossorigin>
 
   <script>
     window.onerror = function(msg, src, line, col, err) {
@@ -47,8 +47,7 @@
         '</div>';
     });
   </script>
-  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
   
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
@@ -164,42 +163,39 @@
       return [value, setValue];
     }
 
-    const firebaseConfig = {
-      apiKey: "AIzaSyCDoVgRYFnizB9tFz750ets2hKjtGv5Yks",
-      authDomain: "kakeibo-app-abae6.firebaseapp.com",
-      projectId: "kakeibo-app-abae6",
-      storageBucket: "kakeibo-app-abae6.firebasestorage.app",
-      messagingSenderId: "30819053598",
-      appId: "1:30819053598:web:692507db0e446ff4f1be0f"
+    const SUPABASE_URL = "https://zxcrkxlytattrioidojt.supabase.co";
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inp4Y3JreGx5dGF0dHJpb2lkb2p0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzMTU5NTYsImV4cCI6MjExMTg5MTk1Nn0.cL2zleximfecK_DC1I6hlq3gI7EsZorBsUcU15p_K1s";
+    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    // shared_data テーブルへの部分更新（1キー=1行の upsert。従来のドキュメント部分更新に相当）
+    const upsertSharedData = (entries) => {
+      const rows = Object.entries(entries).map(([key, value]) => ({ key, value: value === undefined ? null : value }));
+      return supabase.from('shared_data').upsert(rows, { onConflict: 'key' });
     };
 
-    if (!firebase.apps.length) {
-      firebase.initializeApp(firebaseConfig);
-    }
-    const db = firebase.firestore();
-
-    // 起動高速化：オフライン永続化（IndexedDBキャッシュ）を有効化。
-    // 2回目以降の起動では、onSnapshot がまずローカルキャッシュから即座に発火するため、
-    // ネットワーク待ちのローディングスピナーを待たずにホームが表示される（その後サーバー値で自動同期）。
-    // 複数タブ利用や非対応ブラウザでは reject されるが、その場合もオンラインで通常動作する。
-    try {
-      db.enablePersistence({ synchronizeTabs: true }).catch(function () {});
-    } catch (e) {}
+    // Supabase の行（snake_case）をアプリ内部のオブジェクト形（camelCase）へ変換する
+    const bookFromRow = (r) => ({ id: r.id, cover: r.cover, completed: r.completed, read: r.read, createdAt: r.created_at, updatedAt: r.updated_at });
+    const detailFromRow = (r) => ({ id: r.id, img: r.img, createdAt: r.created_at });
+    const wishFromRow = (r) => ({ id: r.id, img: r.img, url: r.url, category: r.category, createdAt: r.created_at });
 
     function useSharedData() {
       const [data, setData] = useState(null);
       const [loading, setLoading] = useState(true);
 
       useEffect(() => {
-        const unsubscribe = db.collection('shared_data').doc('family_account').onSnapshot(doc => {
-          if (doc.exists) {
-            setData(doc.data());
-          } else {
-            setData({});
-          }
+        let cancelled = false;
+        const fetchAll = async () => {
+          const { data: rows, error } = await supabase.from('shared_data').select('key, value');
+          if (error) { console.error('共有データの取得エラー', error); if (!cancelled) setLoading(false); return; }
+          if (cancelled) return;
+          setData(Object.fromEntries((rows || []).map(r => [r.key, r.value])));
           setLoading(false);
-        });
-        return () => unsubscribe();
+        };
+        fetchAll();
+        const channel = supabase.channel('shared_data_changes')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'shared_data' }, () => { fetchAll(); })
+          .subscribe();
+        return () => { cancelled = true; supabase.removeChannel(channel); };
       }, []);
 
       // 食費口座の一括移行（一度きり）：保存済みの食費の引き落とし口座を「みんなの銀行」(Ⅲ)へ上書きする。
@@ -222,7 +218,7 @@
         const today = nowJST();
         const dateStr = today.getFullYear() + '/' + String(today.getMonth()+1).padStart(2,'0') + '/' + String(today.getDate()).padStart(2,'0');
         setData(prev => ({ ...prev, ...payload, lastEditedDate: dateStr }));
-        db.collection('shared_data').doc('family_account').set({ ...payload, lastEditedDate: dateStr }, { merge: true }).catch(err => console.error("食費口座の移行エラー:", err));
+        upsertSharedData({ ...payload, lastEditedDate: dateStr }).then(({ error }) => { if (error) console.error("食費口座の移行エラー:", error); });
       }, [data]);
 
       // ガスの口座・引き落とし日の一括変更（一度きり）：2026年11月以降のガスを口座「か」・引き落とし日「20」に統一する。
@@ -257,16 +253,15 @@
         const today = nowJST();
         const dateStr = today.getFullYear() + '/' + String(today.getMonth()+1).padStart(2,'0') + '/' + String(today.getDate()).padStart(2,'0');
         setData(prev => ({ ...prev, ...payload, lastEditedDate: dateStr }));
-        db.collection('shared_data').doc('family_account').set({ ...payload, lastEditedDate: dateStr }, { merge: true }).catch(err => console.error("ガス口座/引落日の一括変更エラー:", err));
+        upsertSharedData({ ...payload, lastEditedDate: dateStr }).then(({ error }) => { if (error) console.error("ガス口座/引落日の一括変更エラー:", error); });
       }, [data]);
 
       const updateField = (key, value) => {
         const today = nowJST();
         const dateStr = today.getFullYear() + '/' + String(today.getMonth()+1).padStart(2,'0') + '/' + String(today.getDate()).padStart(2,'0');
         setData(prev => ({ ...prev, [key]: value, lastEditedDate: dateStr }));
-        db.collection('shared_data').doc('family_account').set({
-          [key]: value, lastEditedDate: dateStr
-        }, { merge: true }).catch(err => console.error("保存エラー:", err));
+        upsertSharedData({ [key]: value, lastEditedDate: dateStr })
+          .then(({ error }) => { if (error) console.error("保存エラー:", error); });
       };
 
       return { data, updateField, loading };
@@ -657,7 +652,7 @@
     };
 
     const ScheduleTab = ({ scheduleData, updateScheduleField, expenses, handleAddData, currentYearMonth, todayDay, scheduleDatePrev, scheduleDateNext, showDeliveryModalGlobal, onDeliveryModalClose, fixedCosts, utilityPaid, displayDate, setDisplayDate, currentElectricBudget, currentGasBudget, monthlySpents, toggleUtilityPaid, dailyBalance, setDailyBalance }) => {
-      // 野球・アニメの表示切り替え。データ（Firestoreの baseballs / getDefaultAnimes）は残してあり、
+      // 野球・アニメの表示切り替え。データ（Supabaseの baseballs / getDefaultAnimes）は残してあり、
       // 復元したいときは true に戻すだけで元通りになる。
       const SHOW_BASEBALL = false;
       const SHOW_ANIME = false;
@@ -675,12 +670,12 @@
       const [completedAnimes, setCompletedAnimes] = useLocalStorage('completed_animes_v1', []);
       const [completedExpenses, setCompletedExpenses] = useLocalStorage('completed_expenses_v1', []);
 
-      // Firestore から取得したデータ
+      // Supabase から取得したデータ
       const deliveries = scheduleData?.deliveries || [];
-      const animes = getDefaultAnimes(); // アニメはコード直書き（表示専用・Firestore非依存）
+      const animes = getDefaultAnimes(); // アニメはコード直書き（表示専用・Supabase非依存）
       const baseballs = (scheduleData?.baseballs && scheduleData.baseballs.length > 0) ? scheduleData.baseballs : getDefaultBaseballs();
       // ゴミ出しはアプリ上の編集を無効化しており、コード側の定義（getDefaultGarbageRules）を
-      // 唯一の正とする。共有データ(Firestore)に古い garbageRules が残っていても、
+      // 唯一の正とする。共有データ(Supabase)に古い garbageRules が残っていても、
       // それは参照せず常に最新の既定ルールを表示する（保存データによる上書きを防ぐ）。
       const garbageRules = getDefaultGarbageRules();
 
@@ -854,7 +849,7 @@
       const deleteTodo = (id) => {
         updateScheduleField('todos', (scheduleData?.todos || []).filter(t => t.id !== id));
       };
-      // 買い物チェックリストの項目チェックをホーム画面から切り替える（Firestoreに保存＝共有）
+      // 買い物チェックリストの項目チェックをホーム画面から切り替える（Supabaseに保存＝共有）
       const toggleChecklistItem = (id, idx) => {
         const next = (scheduleData?.todos || []).map(t => {
           if (t.id !== id) return t;
@@ -1773,7 +1768,7 @@
       const [editDeliveryInSettings, setEditDeliveryInSettings] = useState(null);
       const baseballs = (scheduleData?.baseballs && scheduleData.baseballs.length > 0) ? scheduleData.baseballs : getDefaultBaseballs();
       // ゴミ出しはアプリ上の編集を無効化しており、コード側の定義（getDefaultGarbageRules）を
-      // 唯一の正とする。共有データ(Firestore)に古い garbageRules が残っていても、
+      // 唯一の正とする。共有データ(Supabase)に古い garbageRules が残っていても、
       // それは参照せず常に最新の既定ルールを表示する（保存データによる上書きを防ぐ）。
       const garbageRules = getDefaultGarbageRules();
 
@@ -3184,10 +3179,10 @@
     // ==========================================
     // ==========================================
     // 📚 本棚（Bookshelf）
-    // 画像は圧縮して Firestore の bookshelf コレクションに保存する。
-    // 家計簿本体の family_account ドキュメントとは別管理で、画像を1枚ずつ
-    // 別ドキュメント（本＝bookshelf/<id>、詳細＝そのサブコレクション details）に
-    // 保存するため、1ドキュメント1MB上限に掛からず、他端末とも同期される。
+    // 画像は圧縮して Supabase の bookshelf テーブルに保存する。
+    // 家計簿本体の shared_data とは別管理で、画像を1枚ずつ
+    // 別レコード（本＝bookshelf、詳細＝bookshelf_details）に
+    // 保存するため、他端末とも同期される。
     // ==========================================
     const compressImage = (file, maxDim, quality) => new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -3391,16 +3386,21 @@
       const replaceInputRef = useRef(null);
 
       useEffect(() => {
-        const unsub = db.collection('bookshelf').orderBy('createdAt', 'desc').onSnapshot(
-          (snap) => {
-            const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-            // 画像の追加・編集などの最終更新(updatedAt)が新しい順。未設定の旧データは createdAt で代替
-            list.sort((a, b) => ((b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)));
-            setBooks(list); setLoading(false);
-          },
-          (err) => { console.error('本棚の取得エラー', err); setLoading(false); }
-        );
-        return () => unsub();
+        let cancelled = false;
+        const fetchBooks = async () => {
+          const { data: rows, error } = await supabase.from('bookshelf').select('*').order('created_at', { ascending: false });
+          if (error) { console.error('本棚の取得エラー', error); if (!cancelled) setLoading(false); return; }
+          if (cancelled) return;
+          const list = (rows || []).map(bookFromRow);
+          // 画像の追加・編集などの最終更新(updatedAt)が新しい順。未設定の旧データは createdAt で代替
+          list.sort((a, b) => ((b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)));
+          setBooks(list); setLoading(false);
+        };
+        fetchBooks();
+        const channel = supabase.channel('bookshelf_changes')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'bookshelf' }, () => { fetchBooks(); })
+          .subscribe();
+        return () => { cancelled = true; supabase.removeChannel(channel); };
       }, []);
 
       const handleAddCover = async (e) => {
@@ -3411,7 +3411,8 @@
         try {
           const cover = await compressCover(file, 1000, 0.72);
           const now = Date.now();
-          await db.collection('bookshelf').doc().set({ cover, completed: false, createdAt: now, updatedAt: now });
+          const { error } = await supabase.from('bookshelf').insert({ id: crypto.randomUUID(), cover, completed: false, created_at: now, updated_at: now });
+          if (error) throw error;
         } catch (err) { alert('表紙の登録に失敗しました：' + (err.message || err)); }
         setBusy(false);
       };
@@ -3425,30 +3426,29 @@
         setBusy(true);
         try {
           const cover = await compressCover(file, 1000, 0.72);
-          await db.collection('bookshelf').doc(id).update({ cover, updatedAt: Date.now() });
+          const { error } = await supabase.from('bookshelf').update({ cover, updated_at: Date.now() }).eq('id', id);
+          if (error) throw error;
           if (window.showToast) window.showToast('表紙を変更しました');
         } catch (err) { alert('表紙の変更に失敗しました：' + (err.message || err)); }
         setBusy(false);
       };
 
       const toggleCompleted = (book) => {
-        db.collection('bookshelf').doc(book.id).update({ completed: !book.completed })
-          .catch(err => console.error('完結状態の更新エラー', err));
+        supabase.from('bookshelf').update({ completed: !book.completed }).eq('id', book.id)
+          .then(({ error }) => { if (error) console.error('完結状態の更新エラー', error); });
       };
 
       const toggleRead = (book) => {
-        db.collection('bookshelf').doc(book.id).update({ read: !book.read })
-          .catch(err => console.error('読了状態の更新エラー', err));
+        supabase.from('bookshelf').update({ read: !book.read }).eq('id', book.id)
+          .then(({ error }) => { if (error) console.error('読了状態の更新エラー', error); });
       };
 
       const deleteBook = async (book) => {
         if (!window.confirm('この本を削除しますか？（登録した詳細画像もすべて削除されます）')) return;
         try {
-          const detailsSnap = await db.collection('bookshelf').doc(book.id).collection('details').get();
-          const batch = db.batch();
-          detailsSnap.forEach(d => batch.delete(d.ref));
-          batch.delete(db.collection('bookshelf').doc(book.id));
-          await batch.commit();
+          // 詳細画像は外部キー制約（on delete cascade）で一緒に削除される
+          const { error } = await supabase.from('bookshelf').delete().eq('id', book.id);
+          if (error) throw error;
         } catch (err) { alert('削除に失敗しました：' + (err.message || err)); }
       };
 
@@ -3589,11 +3589,18 @@
       const touchStartX = useRef(null);
 
       useEffect(() => {
-        const unsub = db.collection('bookshelf').doc(bookId).collection('details').orderBy('createdAt', 'desc').onSnapshot(
-          (snap) => { setDetails(snap.docs.map(d => ({ id: d.id, ...d.data() }))); setLoading(false); },
-          (err) => { console.error('詳細画像の取得エラー', err); setLoading(false); }
-        );
-        return () => unsub();
+        let cancelled = false;
+        const fetchDetails = async () => {
+          const { data: rows, error } = await supabase.from('bookshelf_details').select('*').eq('book_id', bookId).order('created_at', { ascending: false });
+          if (error) { console.error('詳細画像の取得エラー', error); if (!cancelled) setLoading(false); return; }
+          if (cancelled) return;
+          setDetails((rows || []).map(detailFromRow)); setLoading(false);
+        };
+        fetchDetails();
+        const channel = supabase.channel('bookshelf_details_' + bookId)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'bookshelf_details', filter: 'book_id=eq.' + bookId }, () => { fetchDetails(); })
+          .subscribe();
+        return () => { cancelled = true; supabase.removeChannel(channel); };
       }, [bookId]);
 
       const handleAddDetails = async (e) => {
@@ -3605,18 +3612,23 @@
           const base = Date.now();
           for (let i = 0; i < files.length; i++) {
             const img = await compressDetail(files[i], 1400, 0.72);
-            await db.collection('bookshelf').doc(bookId).collection('details').doc().set({ img, createdAt: base + i });
+            const { error } = await supabase.from('bookshelf_details').insert({ id: crypto.randomUUID(), book_id: bookId, img, created_at: base + i });
+            if (error) throw error;
           }
           // 親の本の最終更新時刻を更新（本棚の並び順＝更新が新しい順に反映）
-          await db.collection('bookshelf').doc(bookId).update({ updatedAt: Date.now() });
+          const { error: parentError } = await supabase.from('bookshelf').update({ updated_at: Date.now() }).eq('id', bookId);
+          if (parentError) throw parentError;
         } catch (err) { alert('画像の追加に失敗しました：' + (err.message || err)); }
         setBusy(false);
       };
 
-      const deleteDetail = (d) => {
-        db.collection('bookshelf').doc(bookId).collection('details').doc(d.id).delete()
-          .then(() => db.collection('bookshelf').doc(bookId).update({ updatedAt: Date.now() }))
-          .catch(err => console.error('詳細画像の削除エラー', err));
+      const deleteDetail = async (d) => {
+        try {
+          const { error } = await supabase.from('bookshelf_details').delete().eq('id', d.id);
+          if (error) throw error;
+          const { error: parentError } = await supabase.from('bookshelf').update({ updated_at: Date.now() }).eq('id', bookId);
+          if (parentError) throw parentError;
+        } catch (err) { console.error('詳細画像の削除エラー', err); }
       };
 
       return (
@@ -3735,11 +3747,18 @@
       const touchStartX = useRef(null);
 
       useEffect(() => {
-        const unsub = db.collection('wishlist').orderBy('createdAt', 'desc').onSnapshot(
-          (snap) => { setAll(snap.docs.map(d => ({ id: d.id, ...d.data() }))); setLoading(false); },
-          (err) => { console.error('お気に入りの取得エラー', err); setLoading(false); }
-        );
-        return () => unsub();
+        let cancelled = false;
+        const fetchAll = async () => {
+          const { data: rows, error } = await supabase.from('wishlist').select('*').order('created_at', { ascending: false });
+          if (error) { console.error('お気に入りの取得エラー', error); if (!cancelled) setLoading(false); return; }
+          if (cancelled) return;
+          setAll((rows || []).map(wishFromRow)); setLoading(false);
+        };
+        fetchAll();
+        const channel = supabase.channel('wishlist_changes')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'wishlist' }, () => { fetchAll(); })
+          .subscribe();
+        return () => { cancelled = true; supabase.removeChannel(channel); };
       }, []);
 
       const activeCat = FAV_CATS.find(c => c.key === cat);
@@ -3758,7 +3777,10 @@
         if (!window.confirm(`選択した${selected.length}件の画像を削除しますか？`)) return;
         setBusy(true);
         try {
-          await Promise.all(selected.map(id => db.collection('wishlist').doc(id).delete()));
+          await Promise.all(selected.map(async (id) => {
+            const { error } = await supabase.from('wishlist').delete().eq('id', id);
+            if (error) throw error;
+          }));
           setSelected([]);
         } catch (err) { alert('削除に失敗しました：' + (err.message || err)); }
         setBusy(false);
@@ -3772,7 +3794,8 @@
           const base = Date.now();
           for (let i = 0; i < files.length; i++) {
             const img = await compressImage(files[i], 1400, 0.72);
-            await db.collection('wishlist').doc().set({ img, url: urlEnabled ? ((urls[i] || '').trim()) : '', category: cat, createdAt: base + i });
+            const { error } = await supabase.from('wishlist').insert({ id: crypto.randomUUID(), img, url: urlEnabled ? ((urls[i] || '').trim()) : '', category: cat, created_at: base + i });
+            if (error) throw error;
           }
         } catch (err) { ok = false; alert('保存に失敗しました：' + (err.message || err)); }
         setBusy(false);
@@ -3797,14 +3820,16 @@
 
       const deleteItem = (it) => {
         if (!window.confirm('この画像を削除しますか？')) return false;
-        db.collection('wishlist').doc(it.id).delete().catch(err => console.error('削除エラー', err));
+        supabase.from('wishlist').delete().eq('id', it.id)
+          .then(({ error }) => { if (error) console.error('削除エラー', error); });
         return true;
       };
 
       const editUrl = (it) => {
         const v = window.prompt('リンクのURL（任意）', it.url || '');
         if (v === null) return;
-        db.collection('wishlist').doc(it.id).update({ url: v.trim() }).catch(err => console.error('URL更新エラー', err));
+        supabase.from('wishlist').update({ url: v.trim() }).eq('id', it.id)
+          .then(({ error }) => { if (error) console.error('URL更新エラー', error); });
       };
 
       const openUrl = (u) => {
@@ -4256,7 +4281,7 @@
 
       const setLoans = (val) => updateField('loans', val);
 
-      // スケジュールデータ（Firestore）
+      // スケジュールデータ（Supabase）
       const scheduleData = {
         deliveries: data?.deliveries || [],
         animes: data?.animes || [],

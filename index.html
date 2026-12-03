@@ -173,6 +173,17 @@
       return supabase.from('shared_data').upsert(rows, { onConflict: 'key' });
     };
 
+    // 書き込み用：失敗したら短い間隔を置いて自動で1回だけ再試行する。
+    // fn は呼び出しのたびに新しいクエリを作って { error } を返す関数。
+    const withRetryOnce = async (fn) => {
+      let res = await fn();
+      if (res && res.error) {
+        await new Promise(r => setTimeout(r, 600));
+        res = await fn();
+      }
+      return res;
+    };
+
     // Supabase の行（snake_case）をアプリ内部のオブジェクト形（camelCase）へ変換する
     const bookFromRow = (r) => ({ id: r.id, cover: r.cover, completed: r.completed, read: r.read, createdAt: r.created_at, updatedAt: r.updated_at });
     const detailFromRow = (r) => ({ id: r.id, img: r.img, createdAt: r.created_at });
@@ -260,7 +271,7 @@
         const today = nowJST();
         const dateStr = today.getFullYear() + '/' + String(today.getMonth()+1).padStart(2,'0') + '/' + String(today.getDate()).padStart(2,'0');
         setData(prev => ({ ...prev, [key]: value, lastEditedDate: dateStr }));
-        upsertSharedData({ [key]: value, lastEditedDate: dateStr })
+        withRetryOnce(() => upsertSharedData({ [key]: value, lastEditedDate: dateStr }))
           .then(({ error }) => { if (error) console.error("保存エラー:", error); });
       };
 
@@ -3384,23 +3395,55 @@
       const fileRef = useRef(null);
       const replaceRef = useRef(null);      // 差し替え対象の本ID
       const replaceInputRef = useRef(null);
+      // 表紙画像はIDごとにメモリへキャッシュし、一覧の取得はメタデータだけに軽量化する
+      const coverCacheRef = useRef(new Map());   // id -> cover
+      const coverVerRef = useRef(new Map());     // id -> 表紙取得時点の updated_at
+      const fetchingCoverRef = useRef(new Set());
+      const mountedRef = useRef(true);
+
+      const sortBooks = (list) => list.sort((a, b) => ((b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)));
+
+      // 表紙を1冊分だけ取得してキャッシュと表示へ反映する
+      const fetchCover = async (id) => {
+        if (fetchingCoverRef.current.has(id)) return;
+        fetchingCoverRef.current.add(id);
+        try {
+          const { data: rows, error } = await supabase.from('bookshelf').select('cover, updated_at').eq('id', id);
+          if (error || !rows || !rows[0]) return;
+          coverCacheRef.current.set(id, rows[0].cover);
+          coverVerRef.current.set(id, rows[0].updated_at);
+          if (mountedRef.current) setBooks(prev => prev.map(b => b.id === id ? { ...b, cover: rows[0].cover } : b));
+        } finally { fetchingCoverRef.current.delete(id); }
+      };
+
+      // メタデータのみ取得して一覧と変更検知を行う（表紙は新規・更新分だけ個別取得）
+      const fetchMeta = async () => {
+        const { data: rows, error } = await supabase.from('bookshelf').select('id, created_at, updated_at, completed, read').order('created_at', { ascending: false });
+        if (error) { console.error('本棚の取得エラー', error); if (mountedRef.current) setLoading(false); return; }
+        if (!mountedRef.current) return;
+        const ids = new Set((rows || []).map(r => r.id));
+        for (const id of Array.from(coverCacheRef.current.keys())) {
+          if (!ids.has(id)) { coverCacheRef.current.delete(id); coverVerRef.current.delete(id); }
+        }
+        const list = (rows || []).map(r => ({ id: r.id, cover: coverCacheRef.current.get(r.id) || null, completed: r.completed, read: r.read, createdAt: r.created_at, updatedAt: r.updated_at }));
+        // 画像の追加・編集などの最終更新(updatedAt)が新しい順。未設定の旧データは createdAt で代替
+        sortBooks(list);
+        setBooks(list); setLoading(false);
+        (rows || []).forEach(r => {
+          if (!coverCacheRef.current.has(r.id) || coverVerRef.current.get(r.id) !== r.updated_at) fetchCover(r.id);
+        });
+      };
 
       useEffect(() => {
-        let cancelled = false;
-        const fetchBooks = async () => {
-          const { data: rows, error } = await supabase.from('bookshelf').select('*').order('created_at', { ascending: false });
-          if (error) { console.error('本棚の取得エラー', error); if (!cancelled) setLoading(false); return; }
-          if (cancelled) return;
-          const list = (rows || []).map(bookFromRow);
-          // 画像の追加・編集などの最終更新(updatedAt)が新しい順。未設定の旧データは createdAt で代替
-          list.sort((a, b) => ((b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)));
-          setBooks(list); setLoading(false);
-        };
-        fetchBooks();
+        mountedRef.current = true;
+        fetchMeta();
+        // Realtime の payload は使わず、メタデータ再取得のトリガーとしてだけ使う
         const channel = supabase.channel('bookshelf_changes')
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'bookshelf' }, () => { fetchBooks(); })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'bookshelf' }, () => { fetchMeta(); })
           .subscribe();
-        return () => { cancelled = true; supabase.removeChannel(channel); };
+        // 通知を取りこぼした場合の保険として、表示中は15秒ごとにメタデータを再取得する
+        const timer = setInterval(fetchMeta, 15000);
+        return () => { mountedRef.current = false; clearInterval(timer); supabase.removeChannel(channel); };
       }, []);
 
       const handleAddCover = async (e) => {
@@ -3411,9 +3454,14 @@
         try {
           const cover = await compressCover(file, 1000, 0.72);
           const now = Date.now();
-          const { error } = await supabase.from('bookshelf').insert({ id: crypto.randomUUID(), cover, completed: false, created_at: now, updated_at: now });
+          const id = crypto.randomUUID();
+          // 先にローカルへ反映し、書き込み完了を待たない
+          coverCacheRef.current.set(id, cover);
+          coverVerRef.current.set(id, now);
+          setBooks(prev => sortBooks([{ id, cover, completed: false, read: false, createdAt: now, updatedAt: now }, ...prev]));
+          const { error } = await withRetryOnce(() => supabase.from('bookshelf').insert({ id, cover, completed: false, created_at: now, updated_at: now }));
           if (error) throw error;
-        } catch (err) { alert('表紙の登録に失敗しました：' + (err.message || err)); }
+        } catch (err) { alert('表紙の登録に失敗しました：' + (err.message || err)); fetchMeta(); }
         setBusy(false);
       };
 
@@ -3426,30 +3474,43 @@
         setBusy(true);
         try {
           const cover = await compressCover(file, 1000, 0.72);
-          const { error } = await supabase.from('bookshelf').update({ cover, updated_at: Date.now() }).eq('id', id);
+          const now = Date.now();
+          // 先にローカルへ反映し、書き込み完了を待たない
+          coverCacheRef.current.set(id, cover);
+          coverVerRef.current.set(id, now);
+          setBooks(prev => sortBooks(prev.map(b => b.id === id ? { ...b, cover, updatedAt: now } : b)));
+          const { error } = await withRetryOnce(() => supabase.from('bookshelf').update({ cover, updated_at: now }).eq('id', id));
           if (error) throw error;
           if (window.showToast) window.showToast('表紙を変更しました');
-        } catch (err) { alert('表紙の変更に失敗しました：' + (err.message || err)); }
+        } catch (err) { alert('表紙の変更に失敗しました：' + (err.message || err)); fetchMeta(); }
         setBusy(false);
       };
 
       const toggleCompleted = (book) => {
-        supabase.from('bookshelf').update({ completed: !book.completed }).eq('id', book.id)
-          .then(({ error }) => { if (error) console.error('完結状態の更新エラー', error); });
+        const next = !book.completed;
+        setBooks(prev => prev.map(b => b.id === book.id ? { ...b, completed: next } : b));
+        withRetryOnce(() => supabase.from('bookshelf').update({ completed: next }).eq('id', book.id))
+          .then(({ error }) => { if (error) { console.error('完結状態の更新エラー', error); fetchMeta(); } });
       };
 
       const toggleRead = (book) => {
-        supabase.from('bookshelf').update({ read: !book.read }).eq('id', book.id)
-          .then(({ error }) => { if (error) console.error('読了状態の更新エラー', error); });
+        const next = !book.read;
+        setBooks(prev => prev.map(b => b.id === book.id ? { ...b, read: next } : b));
+        withRetryOnce(() => supabase.from('bookshelf').update({ read: next }).eq('id', book.id))
+          .then(({ error }) => { if (error) { console.error('読了状態の更新エラー', error); fetchMeta(); } });
       };
 
       const deleteBook = async (book) => {
         if (!window.confirm('この本を削除しますか？（登録した詳細画像もすべて削除されます）')) return;
+        // 先にローカルから取り除き、書き込み完了を待たない
+        setBooks(prev => prev.filter(b => b.id !== book.id));
+        coverCacheRef.current.delete(book.id);
+        coverVerRef.current.delete(book.id);
         try {
           // 詳細画像は外部キー制約（on delete cascade）で一緒に削除される
-          const { error } = await supabase.from('bookshelf').delete().eq('id', book.id);
+          const { error } = await withRetryOnce(() => supabase.from('bookshelf').delete().eq('id', book.id));
           if (error) throw error;
-        } catch (err) { alert('削除に失敗しました：' + (err.message || err)); }
+        } catch (err) { alert('削除に失敗しました：' + (err.message || err)); fetchMeta(); }
       };
 
       const shownBooks = books.filter(b => {
@@ -3587,20 +3648,24 @@
       const [viewerIdx, setViewerIdx] = useState(null);
       const fileRef = useRef(null);
       const touchStartX = useRef(null);
+      const mountedRef = useRef(true);
+
+      // この本の詳細画像だけを取得する（失敗時の再同期でも使う）
+      const fetchDetails = async () => {
+        const { data: rows, error } = await supabase.from('bookshelf_details').select('*').eq('book_id', bookId).order('created_at', { ascending: false });
+        if (error) { console.error('詳細画像の取得エラー', error); if (mountedRef.current) setLoading(false); return; }
+        if (!mountedRef.current) return;
+        setDetails((rows || []).map(detailFromRow)); setLoading(false);
+      };
 
       useEffect(() => {
-        let cancelled = false;
-        const fetchDetails = async () => {
-          const { data: rows, error } = await supabase.from('bookshelf_details').select('*').eq('book_id', bookId).order('created_at', { ascending: false });
-          if (error) { console.error('詳細画像の取得エラー', error); if (!cancelled) setLoading(false); return; }
-          if (cancelled) return;
-          setDetails((rows || []).map(detailFromRow)); setLoading(false);
-        };
+        mountedRef.current = true;
         fetchDetails();
+        // Realtime の payload は使わず、この本の詳細の再取得のトリガーとしてだけ使う
         const channel = supabase.channel('bookshelf_details_' + bookId)
           .on('postgres_changes', { event: '*', schema: 'public', table: 'bookshelf_details', filter: 'book_id=eq.' + bookId }, () => { fetchDetails(); })
           .subscribe();
-        return () => { cancelled = true; supabase.removeChannel(channel); };
+        return () => { mountedRef.current = false; supabase.removeChannel(channel); };
       }, [bookId]);
 
       const handleAddDetails = async (e) => {
@@ -3610,25 +3675,33 @@
         setBusy(true);
         try {
           const base = Date.now();
+          const added = [];
           for (let i = 0; i < files.length; i++) {
             const img = await compressDetail(files[i], 1400, 0.72);
-            const { error } = await supabase.from('bookshelf_details').insert({ id: crypto.randomUUID(), book_id: bookId, img, created_at: base + i });
+            added.push({ id: crypto.randomUUID(), img, createdAt: base + i });
+          }
+          // 先にローカルへ反映し、書き込み完了を待たない（並びは createdAt の新しい順）
+          setDetails(prev => [...added].sort((a, b) => b.createdAt - a.createdAt).concat(prev));
+          for (const a of added) {
+            const { error } = await withRetryOnce(() => supabase.from('bookshelf_details').insert({ id: a.id, book_id: bookId, img: a.img, created_at: a.createdAt }));
             if (error) throw error;
           }
           // 親の本の最終更新時刻を更新（本棚の並び順＝更新が新しい順に反映）
-          const { error: parentError } = await supabase.from('bookshelf').update({ updated_at: Date.now() }).eq('id', bookId);
+          const { error: parentError } = await withRetryOnce(() => supabase.from('bookshelf').update({ updated_at: Date.now() }).eq('id', bookId));
           if (parentError) throw parentError;
-        } catch (err) { alert('画像の追加に失敗しました：' + (err.message || err)); }
+        } catch (err) { alert('画像の追加に失敗しました：' + (err.message || err)); fetchDetails(); }
         setBusy(false);
       };
 
       const deleteDetail = async (d) => {
+        // 先にローカルから取り除き、書き込み完了を待たない
+        setDetails(prev => prev.filter(x => x.id !== d.id));
         try {
-          const { error } = await supabase.from('bookshelf_details').delete().eq('id', d.id);
+          const { error } = await withRetryOnce(() => supabase.from('bookshelf_details').delete().eq('id', d.id));
           if (error) throw error;
-          const { error: parentError } = await supabase.from('bookshelf').update({ updated_at: Date.now() }).eq('id', bookId);
+          const { error: parentError } = await withRetryOnce(() => supabase.from('bookshelf').update({ updated_at: Date.now() }).eq('id', bookId));
           if (parentError) throw parentError;
-        } catch (err) { console.error('詳細画像の削除エラー', err); }
+        } catch (err) { console.error('詳細画像の削除エラー', err); fetchDetails(); }
       };
 
       return (
@@ -3745,20 +3818,47 @@
       const [selected, setSelected] = useState([]);  // 編集モードで選択中の画像ID
       const fileRef = useRef(null);
       const touchStartX = useRef(null);
+      // 画像はIDごとにメモリへキャッシュし、一覧の取得はメタデータだけに軽量化する
+      const imgCacheRef = useRef(new Map());   // id -> img
+      const fetchingImgRef = useRef(new Set());
+      const mountedRef = useRef(true);
+
+      // 画像を1件分だけ取得してキャッシュと表示へ反映する（差し替え操作がないので初回のみ）
+      const fetchImg = async (id) => {
+        if (fetchingImgRef.current.has(id)) return;
+        fetchingImgRef.current.add(id);
+        try {
+          const { data: rows, error } = await supabase.from('wishlist').select('img').eq('id', id);
+          if (error || !rows || !rows[0]) return;
+          imgCacheRef.current.set(id, rows[0].img);
+          if (mountedRef.current) setAll(prev => prev.map(it => it.id === id ? { ...it, img: rows[0].img } : it));
+        } finally { fetchingImgRef.current.delete(id); }
+      };
+
+      // メタデータのみ取得して一覧と変更検知を行う（画像は未取得のIDだけ個別取得）
+      const fetchMeta = async () => {
+        const { data: rows, error } = await supabase.from('wishlist').select('id, created_at, category, url').order('created_at', { ascending: false });
+        if (error) { console.error('お気に入りの取得エラー', error); if (mountedRef.current) setLoading(false); return; }
+        if (!mountedRef.current) return;
+        const ids = new Set((rows || []).map(r => r.id));
+        for (const id of Array.from(imgCacheRef.current.keys())) {
+          if (!ids.has(id)) imgCacheRef.current.delete(id);
+        }
+        setAll((rows || []).map(r => ({ id: r.id, img: imgCacheRef.current.get(r.id) || null, url: r.url, category: r.category, createdAt: r.created_at })));
+        setLoading(false);
+        (rows || []).forEach(r => { if (!imgCacheRef.current.has(r.id)) fetchImg(r.id); });
+      };
 
       useEffect(() => {
-        let cancelled = false;
-        const fetchAll = async () => {
-          const { data: rows, error } = await supabase.from('wishlist').select('*').order('created_at', { ascending: false });
-          if (error) { console.error('お気に入りの取得エラー', error); if (!cancelled) setLoading(false); return; }
-          if (cancelled) return;
-          setAll((rows || []).map(wishFromRow)); setLoading(false);
-        };
-        fetchAll();
+        mountedRef.current = true;
+        fetchMeta();
+        // Realtime の payload は使わず、メタデータ再取得のトリガーとしてだけ使う
         const channel = supabase.channel('wishlist_changes')
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'wishlist' }, () => { fetchAll(); })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'wishlist' }, () => { fetchMeta(); })
           .subscribe();
-        return () => { cancelled = true; supabase.removeChannel(channel); };
+        // 通知を取りこぼした場合の保険として、表示中は15秒ごとにメタデータを再取得する
+        const timer = setInterval(fetchMeta, 15000);
+        return () => { mountedRef.current = false; clearInterval(timer); supabase.removeChannel(channel); };
       }, []);
 
       const activeCat = FAV_CATS.find(c => c.key === cat);
@@ -3775,14 +3875,18 @@
       const deleteSelected = async () => {
         if (!selected.length) return;
         if (!window.confirm(`選択した${selected.length}件の画像を削除しますか？`)) return;
+        const targets = [...selected];
+        // 先にローカルから取り除き、書き込み完了を待たない
+        setAll(prev => prev.filter(it => !targets.includes(it.id)));
+        targets.forEach(id => imgCacheRef.current.delete(id));
+        setSelected([]);
         setBusy(true);
         try {
-          await Promise.all(selected.map(async (id) => {
-            const { error } = await supabase.from('wishlist').delete().eq('id', id);
+          await Promise.all(targets.map(async (id) => {
+            const { error } = await withRetryOnce(() => supabase.from('wishlist').delete().eq('id', id));
             if (error) throw error;
           }));
-          setSelected([]);
-        } catch (err) { alert('削除に失敗しました：' + (err.message || err)); }
+        } catch (err) { alert('削除に失敗しました：' + (err.message || err)); fetchMeta(); }
         setBusy(false);
       };
 
@@ -3794,10 +3898,15 @@
           const base = Date.now();
           for (let i = 0; i < files.length; i++) {
             const img = await compressImage(files[i], 1400, 0.72);
-            const { error } = await supabase.from('wishlist').insert({ id: crypto.randomUUID(), img, url: urlEnabled ? ((urls[i] || '').trim()) : '', category: cat, created_at: base + i });
+            const id = crypto.randomUUID();
+            const url = urlEnabled ? ((urls[i] || '').trim()) : '';
+            // 先にローカルへ反映し、書き込み完了を待たない（並びは created_at の新しい順）
+            imgCacheRef.current.set(id, img);
+            setAll(prev => [{ id, img, url, category: cat, createdAt: base + i }, ...prev]);
+            const { error } = await withRetryOnce(() => supabase.from('wishlist').insert({ id, img, url, category: cat, created_at: base + i }));
             if (error) throw error;
           }
-        } catch (err) { ok = false; alert('保存に失敗しました：' + (err.message || err)); }
+        } catch (err) { ok = false; alert('保存に失敗しました：' + (err.message || err)); fetchMeta(); }
         setBusy(false);
         return ok;
       };
@@ -3820,16 +3929,21 @@
 
       const deleteItem = (it) => {
         if (!window.confirm('この画像を削除しますか？')) return false;
-        supabase.from('wishlist').delete().eq('id', it.id)
-          .then(({ error }) => { if (error) console.error('削除エラー', error); });
+        // 先にローカルから取り除き、書き込み完了を待たない
+        setAll(prev => prev.filter(x => x.id !== it.id));
+        imgCacheRef.current.delete(it.id);
+        withRetryOnce(() => supabase.from('wishlist').delete().eq('id', it.id))
+          .then(({ error }) => { if (error) { console.error('削除エラー', error); fetchMeta(); } });
         return true;
       };
 
       const editUrl = (it) => {
         const v = window.prompt('リンクのURL（任意）', it.url || '');
         if (v === null) return;
-        supabase.from('wishlist').update({ url: v.trim() }).eq('id', it.id)
-          .then(({ error }) => { if (error) console.error('URL更新エラー', error); });
+        const url = v.trim();
+        setAll(prev => prev.map(x => x.id === it.id ? { ...x, url } : x));
+        withRetryOnce(() => supabase.from('wishlist').update({ url }).eq('id', it.id))
+          .then(({ error }) => { if (error) { console.error('URL更新エラー', error); fetchMeta(); } });
       };
 
       const openUrl = (u) => {
@@ -3915,8 +4029,12 @@
                   return (
                   <div key={it.id} role="button" className="relative aspect-square overflow-hidden bg-slate-200 shadow-sm active:opacity-80"
                     style={isSel ? { outline: `3px solid ${THEME}`, outlineOffset: '-3px' } : undefined}
-                    onClick={() => { if (editMode) toggleSelect(it.id); else setViewerIdx(i); }}>
-                    <img src={it.img} alt="" className="w-full h-full object-cover" />
+                    onClick={() => { if (editMode) toggleSelect(it.id); else if (it.img) setViewerIdx(i); }}>
+                    {it.img ? (
+                      <img src={it.img} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      <div className="w-full h-full" />
+                    )}
                     {isSel && <div className="absolute inset-0 bg-sky-500/25 pointer-events-none" />}
                     {!editMode && urlEnabled && (it.url ? (
                       <button onClick={(e) => { e.stopPropagation(); openUrl(it.url); }}

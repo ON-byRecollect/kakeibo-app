@@ -495,7 +495,7 @@
       const [place, setPlace] = React.useState(editItem ? (editItem.place || '') : '');
       // 買い物のチェックリスト（{text, checked}）。デフォルトで1つ表示し、追加・削除できる。
       const [checklist, setChecklist] = React.useState(editItem && Array.isArray(editItem.checklist) && editItem.checklist.length ? editItem.checklist : [{ text: '', checked: false }]);
-      const PRI = { A: '#ea4335', B: '#4285f4', C: '#7cb342' };
+      const PRI = { A: '#ea4335', B: '#4285f4', C: '#7cb342', W: '#eab308' };
       // 荷物（配送）用の state とヘルパー（kind==='delivery' のときに使用）。既定の配達日は基準日+2日。
       const dBaseDate = defaultDate || ymd(nowJST());
       const DTIME_OPTS = {
@@ -572,7 +572,7 @@
               <>
                 <label className="text-xs font-bold text-slate-400 mb-1 block ml-1">優先度</label>
                 <div className="flex gap-2 mb-3">
-                  {['A','B','C'].map(p => (
+                  {['A','B','C','W'].map(p => (
                     <button key={p} onClick={() => setPriority(p)} className="flex-1 py-2.5 rounded-2xl text-sm font-black transition-colors border-2" style={priority === p ? { backgroundColor: PRI[p], borderColor: PRI[p], color: '#fff' } : { borderColor: '#e2e8f0', color: PRI[p] }}>{p}</button>
                   ))}
                 </div>
@@ -824,7 +824,7 @@
       //  ・ToDo(todo)  … 登録日に出す。さらに未完了なら「実際の今日」に繰り越して出す
       //                  （完了したら繰り越さない。過去日・未来日はその日に登録した分だけ）
       const realTodayStr = getYYYYMMDD(nowJST());
-      const priorityRank = { A: 0, B: 1, C: 2 };
+      const priorityRank = { A: 0, B: 1, C: 2, W: 3 };
       const todaysTodos = (scheduleData?.todos || [])
         .filter(t => {
           if (t.date === targetDateStr) return true;
@@ -838,8 +838,8 @@
           const kindRank = t => t.kind === 'plan' ? 0 : t.kind === 'shopping' ? 1 : 2;
           if (kindRank(a) !== kindRank(b)) return kindRank(a) - kindRank(b);
           if (a.kind === 'todo') {
-            // ToDo：優先度 A→B→C の順
-            return (priorityRank[a.priority] ?? 3) - (priorityRank[b.priority] ?? 3);
+            // ToDo：優先度 A→B→C→W の順
+            return (priorityRank[a.priority] ?? 99) - (priorityRank[b.priority] ?? 99);
           }
           // 予定：(a) 開始時間が早い順（開始未入力は下に）
           const as = a.start || '', bs = b.start || '';
@@ -874,6 +874,7 @@
         A: { bg: '#fdecea', bar: '#ea4335' },
         B: { bg: '#e8f0fe', bar: '#4285f4' },
         C: { bg: '#eef7e6', bar: '#7cb342' },
+        W: { bg: '#fef9c3', bar: '#eab308' },
       };
 
       // 表示日の固定費（fixedCostsから表示日分を取得）

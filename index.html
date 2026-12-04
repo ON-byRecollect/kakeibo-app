@@ -193,20 +193,44 @@
       const [data, setData] = useState(null);
       const [loading, setLoading] = useState(true);
 
+      const mountedRef = useRef(true);
+      const pendingRef = useRef({});        // key -> 最新の保存待ち値（同一キーは最新で上書き＝coalesce）
+      const dirtyRef = useRef(new Set());   // 編集中で未確定のキー（サーバー値で巻き戻さない）
+      const flushTimerRef = useRef(null);
+      const flushingRef = useRef(false);
+      const refetchTimerRef = useRef(null);
+
+      // 全件取得。編集中(dirty)のキーはローカル値を保持し、古いサーバー値で入力を巻き戻さない。
+      const fetchAll = async () => {
+        const { data: rows, error } = await supabase.from('shared_data').select('key, value');
+        if (error) { console.error('共有データの取得エラー', error); if (mountedRef.current) setLoading(false); return; }
+        if (!mountedRef.current) return;
+        const server = Object.fromEntries((rows || []).map(r => [r.key, r.value]));
+        setData(prev => {
+          const base = prev || {};
+          const merged = { ...server };
+          dirtyRef.current.forEach(k => { if (k in base) merged[k] = base[k]; });
+          return merged;
+        });
+        setLoading(false);
+      };
+
       useEffect(() => {
-        let cancelled = false;
-        const fetchAll = async () => {
-          const { data: rows, error } = await supabase.from('shared_data').select('key, value');
-          if (error) { console.error('共有データの取得エラー', error); if (!cancelled) setLoading(false); return; }
-          if (cancelled) return;
-          setData(Object.fromEntries((rows || []).map(r => [r.key, r.value])));
-          setLoading(false);
-        };
+        mountedRef.current = true;
         fetchAll();
+        // Realtime は「再取得のトリガー」としてのみ使い、連続イベントはデバウンスでまとめる
         const channel = supabase.channel('shared_data_changes')
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'shared_data' }, () => { fetchAll(); })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'shared_data' }, () => {
+            if (refetchTimerRef.current) clearTimeout(refetchTimerRef.current);
+            refetchTimerRef.current = setTimeout(fetchAll, 400);
+          })
           .subscribe();
-        return () => { cancelled = true; supabase.removeChannel(channel); };
+        return () => {
+          mountedRef.current = false;
+          if (refetchTimerRef.current) clearTimeout(refetchTimerRef.current);
+          if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
+          supabase.removeChannel(channel);
+        };
       }, []);
 
       // 食費口座の一括移行（一度きり）：保存済みの食費の引き落とし口座を「みんなの銀行」(Ⅲ)へ上書きする。
@@ -267,12 +291,43 @@
         upsertSharedData({ ...payload, lastEditedDate: dateStr }).then(({ error }) => { if (error) console.error("ガス口座/引落日の一括変更エラー:", error); });
       }, [data]);
 
+      // 保存キュー：pending を1回の upsert にまとめ、直列に書き込む（中間の古い値を残さない）
+      const scheduleFlush = (delay) => {
+        if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
+        flushTimerRef.current = setTimeout(flush, delay);
+      };
+      const flush = async () => {
+        if (flushingRef.current) return;                 // 実行中は再入しない＝直列化
+        if (Object.keys(pendingRef.current).length === 0) return;
+        flushingRef.current = true;
+        const batch = pendingRef.current;                // この回で書き込む分を確定
+        pendingRef.current = {};                          // 以降の編集は次回分へ
+        const today = nowJST();
+        const dateStr = today.getFullYear() + '/' + String(today.getMonth()+1).padStart(2,'0') + '/' + String(today.getDate()).padStart(2,'0');
+        const res = await withRetryOnce(() => upsertSharedData({ ...batch, lastEditedDate: dateStr }));
+        flushingRef.current = false;
+        if (res && res.error) {
+          console.error("保存エラー:", res.error);
+          // 失敗分は（より新しい編集が無ければ）戻して再試行
+          Object.keys(batch).forEach(k => { if (!(k in pendingRef.current)) pendingRef.current[k] = batch[k]; });
+          scheduleFlush(800);
+          return;
+        }
+        // 保存成功：その後さらに編集されていないキーは確定（dirty 解除）
+        Object.keys(batch).forEach(k => { if (!(k in pendingRef.current)) dirtyRef.current.delete(k); });
+        // flush 中に溜まった分があれば続けて直列に書き込む
+        if (Object.keys(pendingRef.current).length > 0) scheduleFlush(0);
+      };
+
       const updateField = (key, value) => {
         const today = nowJST();
         const dateStr = today.getFullYear() + '/' + String(today.getMonth()+1).padStart(2,'0') + '/' + String(today.getDate()).padStart(2,'0');
-        setData(prev => ({ ...prev, [key]: value, lastEditedDate: dateStr }));
-        withRetryOnce(() => upsertSharedData({ [key]: value, lastEditedDate: dateStr }))
-          .then(({ error }) => { if (error) console.error("保存エラー:", error); });
+        // 画面は即時反映（楽観的更新）
+        setData(prev => ({ ...(prev || {}), [key]: value, lastEditedDate: dateStr }));
+        // 保存は同一キーを最新値で coalesce し、デバウンスしてまとめ書き（キー入力ごとの保存連打を防止）
+        pendingRef.current[key] = value;
+        dirtyRef.current.add(key);
+        scheduleFlush(400);
       };
 
       return { data, updateField, loading };

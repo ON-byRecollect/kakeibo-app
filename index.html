@@ -831,6 +831,12 @@
           // ToDo はチェックボックス廃止（完了＝削除）。データが残る限り未消化として、実際の今日に繰り越して表示。
           // 日付未入力（t.date === ''）も '' < targetDateStr が成立するため、登録当日以降ずっと今日に表示され続ける。
           if (t.kind === 'todo' && t.date < targetDateStr && targetDateStr === realTodayStr) return true;
+          // 買い物：未実行（チェックリスト未完了）なら ToDo と同様に当日へ繰り越し表示
+          if (t.kind === 'shopping' && t.date < targetDateStr && targetDateStr === realTodayStr) {
+            const cl = Array.isArray(t.checklist) ? t.checklist : [];
+            const finished = cl.length > 0 && cl.every(c => c && c.checked);
+            if (!finished) return true;
+          }
           return false;
         })
         .sort((a, b) => {

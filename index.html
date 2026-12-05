@@ -723,7 +723,7 @@
       ), document.body);
     };
 
-    const ScheduleTab = ({ scheduleData, updateScheduleField, expenses, handleAddData, currentYearMonth, todayDay, scheduleDatePrev, scheduleDateNext, showDeliveryModalGlobal, onDeliveryModalClose, fixedCosts, utilityPaid, displayDate, setDisplayDate, currentElectricBudget, currentGasBudget, monthlySpents, toggleUtilityPaid, dailyBalance, setDailyBalance, cashAccountsForHome, getBalanceForHome, safeCashAssetsForHome, cashBalanceTotalForHome, onOpenKakeibo, onOpenBookshelf, onOpenWishlist, onOpenFood }) => {
+    const ScheduleTab = ({ scheduleData, updateScheduleField, expenses, handleAddData, currentYearMonth, todayDay, scheduleDatePrev, scheduleDateNext, showDeliveryModalGlobal, onDeliveryModalClose, fixedCosts, utilityPaid, displayDate, setDisplayDate, currentElectricBudget, currentGasBudget, monthlySpents, toggleUtilityPaid, dailyBalance, setDailyBalance, cashAccountsForHome, getBalanceForHome, safeCashAssetsForHome, cashBalanceTotalForHome, onOpenKakeibo, onOpenBookshelf, onOpenWishlist, onOpenFood, toggleFixedPaid }) => {
       // 野球・アニメの表示切り替え。データ（Supabaseの baseballs / getDefaultAnimes）は残してあり、
       // 復元したいときは true に戻すだけで元通りになる。
       const SHOW_BASEBALL = false;
@@ -1075,9 +1075,9 @@
               {/* 上段: ゴミ｜日付｜時刻（日付と時刻の間に縦区切り線） */}
               <div className="flex items-stretch">
                 <div className="flex items-center shrink-0">
-                  {garbages.length > 0 ? (
-                    <div className="rounded-xl text-white font-bold flex items-center justify-center text-center leading-tight px-1" style={{width: 52, height: 52, fontSize: 11, backgroundColor: garbHex(garbages[0])}}>{garbages[0].name}</div>
-                  ) : null}
+                  {(() => { const g0 = garbages[0]; const nm = g0 ? g0.name : '回収なし'; const bg = g0 ? garbHex(g0) : '#64748b'; return (
+                    <div className="rounded-xl text-white font-bold flex items-center justify-center text-center leading-tight px-1" style={{width: 52, height: 52, fontSize: 11, backgroundColor: bg}}>{nm}</div>
+                  ); })()}
                 </div>
                 <div className="flex flex-col justify-center px-2.5 shrink-0">
                   <span className="text-[10px] font-bold text-slate-500 leading-none mb-1">{getWareki(displayDate)}</span>
@@ -1168,7 +1168,7 @@
                       const txt = acc === 'Ⅲ' ? '#333333' : '#ffffff';
                       const isC = completedExpenses.includes(e.id);
                       return (
-                        <div key={e.id} onClick={() => { e.type === 'utility' ? toggleUtilityPaid(e.category, displayYM) : toggleExpenseComplete(e.id); }} className={`flex items-center gap-2 cursor-pointer active:opacity-60 ${isC ? 'opacity-40' : ''}`}>
+                        <div key={e.id} onClick={() => { e.type === 'utility' ? toggleUtilityPaid(e.category, displayYM) : toggleFixedPaid(e.id, displayYM); }} className={`flex items-center gap-2 cursor-pointer active:opacity-60 ${isC ? 'opacity-40' : ''}`}>
                           {acc && <span className={`shrink-0 flex items-center justify-center font-black ${acc === 'Ⅲ' ? 'border border-slate-900' : ''}`} style={{ width: 22, height: 22, borderRadius: 7, fontSize: 10, backgroundColor: bg, color: txt }}>{acc}</span>}
                           <span className="flex-1 min-w-0 truncate text-left font-bold text-slate-800" style={{ fontSize: 11.5, textDecoration: isC ? 'line-through' : 'none' }}>{e.name || e.category}</span>
                           <span className="shrink-0 font-bold text-slate-800 tabular-nums" style={{ fontSize: 11.5 }}>¥{e.amount.toLocaleString()}</span>
@@ -4973,7 +4973,7 @@
       }
 
       const renderContent = () => {
-        return <ScheduleTab scheduleData={scheduleData} updateScheduleField={updateScheduleField} expenses={expenses} handleAddData={handleAddData} currentYearMonth={currentYearMonth} todayDay={todayDay} scheduleDatePrev={scheduleDatePrev} scheduleDateNext={scheduleDateNext} showDeliveryModalGlobal={showDeliveryModalGlobal} onDeliveryModalClose={() => setShowDeliveryModalGlobal(false)} fixedCosts={fixedCosts} utilityPaid={utilityPaid} displayDate={displayDate} setDisplayDate={setDisplayDate} currentElectricBudget={currentElectricBudget} currentGasBudget={currentGasBudget} monthlySpents={monthlySpents} toggleUtilityPaid={toggleUtilityPaid} dailyBalance={dailyBalance} setDailyBalance={setDailyBalance} cashAccountsForHome={cashAccountsForHome} getBalanceForHome={getBalanceForHome} safeCashAssetsForHome={safeCashAssetsForHome} cashBalanceTotalForHome={cashBalanceTotalForHome} onOpenKakeibo={() => { setShowKakeiboPage(true); setKakeiboSubPage(null); }} onOpenBookshelf={() => { setShowBookshelf(true); setBookshelfDetailId(null); }} onOpenWishlist={() => { setShowWishlist(true); setShowBookshelf(false); }} onOpenFood={() => setShowQuickExpense(true)} />;
+        return <ScheduleTab scheduleData={scheduleData} updateScheduleField={updateScheduleField} expenses={expenses} handleAddData={handleAddData} currentYearMonth={currentYearMonth} todayDay={todayDay} scheduleDatePrev={scheduleDatePrev} scheduleDateNext={scheduleDateNext} showDeliveryModalGlobal={showDeliveryModalGlobal} onDeliveryModalClose={() => setShowDeliveryModalGlobal(false)} fixedCosts={fixedCosts} utilityPaid={utilityPaid} displayDate={displayDate} setDisplayDate={setDisplayDate} currentElectricBudget={currentElectricBudget} currentGasBudget={currentGasBudget} monthlySpents={monthlySpents} toggleUtilityPaid={toggleUtilityPaid} dailyBalance={dailyBalance} setDailyBalance={setDailyBalance} cashAccountsForHome={cashAccountsForHome} getBalanceForHome={getBalanceForHome} safeCashAssetsForHome={safeCashAssetsForHome} cashBalanceTotalForHome={cashBalanceTotalForHome} onOpenKakeibo={() => { setShowKakeiboPage(true); setKakeiboSubPage(null); }} onOpenBookshelf={() => { setShowBookshelf(true); setBookshelfDetailId(null); }} onOpenWishlist={() => { setShowWishlist(true); setShowBookshelf(false); }} onOpenFood={() => setShowQuickExpense(true)} toggleFixedPaid={toggleFixedPaid} />;
       };
 
       const renderKakeiboContent = () => {

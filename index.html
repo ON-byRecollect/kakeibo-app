@@ -723,7 +723,7 @@
       ), document.body);
     };
 
-    const ScheduleTab = ({ scheduleData, updateScheduleField, expenses, handleAddData, currentYearMonth, todayDay, scheduleDatePrev, scheduleDateNext, showDeliveryModalGlobal, onDeliveryModalClose, fixedCosts, utilityPaid, displayDate, setDisplayDate, currentElectricBudget, currentGasBudget, monthlySpents, toggleUtilityPaid, dailyBalance, setDailyBalance }) => {
+    const ScheduleTab = ({ scheduleData, updateScheduleField, expenses, handleAddData, currentYearMonth, todayDay, scheduleDatePrev, scheduleDateNext, showDeliveryModalGlobal, onDeliveryModalClose, fixedCosts, utilityPaid, displayDate, setDisplayDate, currentElectricBudget, currentGasBudget, monthlySpents, toggleUtilityPaid, dailyBalance, setDailyBalance, cashAccountsForHome, getBalanceForHome, safeCashAssetsForHome, cashBalanceTotalForHome, onOpenKakeibo, onOpenBookshelf, onOpenWishlist, onOpenFood }) => {
       // 野球・アニメの表示切り替え。データ（Supabaseの baseballs / getDefaultAnimes）は残してあり、
       // 復元したいときは true に戻すだけで元通りになる。
       const SHOW_BASEBALL = false;
@@ -1010,115 +1010,117 @@
         updateScheduleField('deliveries', updated);
       };
 
+      // ── 天気（旭川・Open-Meteo・APIキー不要）。取得失敗時は null＝天気を表示しない ──
+      const [weather, setWeather] = useState(null);
+      useEffect(() => {
+        let alive = true;
+        const u = 'https://api.open-meteo.com/v1/forecast?latitude=43.7709&longitude=142.3649&daily=temperature_2m_max,temperature_2m_min&hourly=weather_code,precipitation&timezone=Asia%2FTokyo&forecast_days=10';
+        fetch(u).then(r => r.ok ? r.json() : null).then(j => {
+          if (!alive) return;
+          if (!j || !j.hourly || !j.hourly.time) { setWeather(null); return; }
+          const dtimes = (j.daily && j.daily.time) || [];
+          const di = dtimes.indexOf(targetDateStr);
+          const htimes = j.hourly.time;
+          const codes = [], precip = [];
+          for (let h = 0; h < htimes.length; h++) {
+            if (htimes[h] && htimes[h].slice(0, 10) === targetDateStr) {
+              codes.push(j.hourly.weather_code ? j.hourly.weather_code[h] : -1);
+              precip.push((j.hourly.precipitation ? j.hourly.precipitation[h] : 0) > 0);
+            }
+          }
+          if (di < 0 && codes.length === 0) { setWeather(null); return; }
+          setWeather({
+            max: di >= 0 && j.daily.temperature_2m_max ? Math.round(j.daily.temperature_2m_max[di]) : null,
+            min: di >= 0 && j.daily.temperature_2m_min ? Math.round(j.daily.temperature_2m_min[di]) : null,
+            codes: codes.slice(0, 24),
+            precip: precip.slice(0, 24),
+          });
+        }).catch(() => { if (alive) setWeather(null); });
+        return () => { alive = false; };
+      }, [targetDateStr]);
+      // WMO天気コード → 種別・色（PC版 theme/イラストと同系統）
+      const wxKind = (code) => {
+        if (code === 0) return 'sunny';
+        if (code >= 1 && code <= 3) return 'cloudy';
+        if (code === 45 || code === 48) return 'fog';
+        if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 'rain';
+        if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+        if (code >= 95) return 'thunder';
+        return 'cloudy';
+      };
+      const WX_COLOR = { sunny: '#f5821f', cloudy: '#8b95a5', fog: '#8b95a5', rain: '#38a1e8', snow: '#5b7bb5', thunder: '#5e60b8' };
+      const WX_PAST = { sunny: '#fbd3a7', cloudy: '#ccd1d8', fog: '#ccd1d8', rain: '#a9d6f7', snow: '#b9c8e4', thunder: '#c2c2e4' };
+      // その日に出現する天気種別（出現順）＝バナーのイラスト表示用
+      const wxKindsToday = weather ? Array.from(new Set((weather.codes || []).map(wxKind))) : [];
+      const nowHourFrac = (() => { const n = nowJST(); return n.getHours() + n.getMinutes() / 60; })();
+      // ゴミ色（g.bg の tailwind クラス bg-[#xxxxxx] から hex を取り出す）
+      const garbHex = (g) => { const m = ((g && g.bg) || '').match(/#[0-9a-fA-F]{6}/); return m ? m[0] : '#64748b'; };
+      // 天気イラスト（PC版と同系のSVG・20px）
+      const wxIconSvg = (kind) => {
+        const c = WX_COLOR[kind] || '#8b95a5';
+        if (kind === 'sunny') return (<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth={2.4} strokeLinecap="round"><circle cx="12" cy="12" r="4.2" fill={c} stroke="none"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5 5l1.7 1.7M17.3 17.3 19 19M19 5l-1.7 1.7M6.7 17.3 5 19"/></svg>);
+        if (kind === 'rain') return (<svg width="20" height="20" viewBox="0 0 24 24"><path fill="#38a1e8" d="M7 14.5a4.5 4.5 0 0 1-.4-8.98 6 6 0 0 1 11.6 1.3A3.8 3.8 0 0 1 17.5 14.5Z"/><g stroke="#38a1e8" strokeWidth={2.2} strokeLinecap="round" fill="none"><path d="M8 17.2 7.2 20M12.2 17.2 11.4 20M16.4 17.2 15.6 20"/></g></svg>);
+        if (kind === 'snow') return (<svg width="20" height="20" viewBox="0 0 24 24"><path fill="#5b7bb5" d="M7 14.5a4.5 4.5 0 0 1-.4-8.98 6 6 0 0 1 11.6 1.3A3.8 3.8 0 0 1 17.5 14.5Z"/><g fill="#5b7bb5"><circle cx="8" cy="18.6" r="1.4"/><circle cx="12.2" cy="19.8" r="1.4"/><circle cx="16.4" cy="18.6" r="1.4"/></g></svg>);
+        if (kind === 'thunder') return (<svg width="20" height="20" viewBox="0 0 24 24"><path fill="#64748b" d="M7 14.5a4.5 4.5 0 0 1-.4-8.98 6 6 0 0 1 11.6 1.3A3.8 3.8 0 0 1 17.5 14.5Z"/><path fill="#eab308" d="M13.4 14.4 9.4 20.6h2.8l-1.2 2.9 4.4-5.9h-2.9l.9-3.2z"/></svg>);
+        if (kind === 'fog') return (<svg width="20" height="20" viewBox="0 0 24 24"><path fill="#94a3b8" d="M7 14.5a4.5 4.5 0 0 1-.4-8.98 6 6 0 0 1 11.6 1.3A3.8 3.8 0 0 1 17.5 14.5Z"/><g stroke="#94a3b8" strokeWidth={2} strokeLinecap="round" fill="none"><path d="M5 18.6h14M7.5 21.8h9"/></g></svg>);
+        return (<svg width="20" height="20" viewBox="0 0 24 24"><path fill="#94a3b8" d="M7 18.5a4.5 4.5 0 0 1-.4-8.98 6 6 0 0 1 11.6 1.3A3.8 3.8 0 0 1 17.5 18.5Z"/></svg>);
+      };
+
       return (
         <div className="flex flex-col w-full min-h-full pb-[160px]" style={{backgroundColor: '#f5f5f7', fontFamily: '-apple-system, "Helvetica Neue", Arial, sans-serif'}}>
 
-          {/* ── ヘッダーエリア（現在時刻より上＝日付・支出・時計は常に固定表示） ── */}
-          <div className="px-5 pb-2 sticky top-0 z-20" style={{backgroundColor: '#f5f5f7', paddingTop: 'max(92px, calc(env(safe-area-inset-top, 0px) + 64px))'}}>
-
-            {/* 行1: 日付 + ゴミ（左寄せ・横並び） */}
-            <div className="flex items-center justify-center gap-1.5 w-full mb-3 px-1">
-              <div className="flex items-baseline gap-0.5 shrink-0">
-                <span className="text-lg font-bold text-slate-700 leading-none mr-1">{getWareki(displayDate)}</span>
-                <span className="text-[1.8rem] font-bold text-slate-900 leading-none">
-                  {displayDate.getMonth()+1}月{displayDate.getDate()}日
-                </span>
-                <span className="text-xl font-bold" style={{color: getDayColor(displayDate)}}>({dayNamesShort[displayDate.getDay()]})</span>
+          {/* ── バナー（ゴミ｜日付｜時刻／下段に天気バー） ── */}
+          <div className="px-4 pb-2" style={{paddingTop: 'max(92px, calc(env(safe-area-inset-top, 0px) + 64px))'}}>
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-3 py-3">
+              {/* 上段: ゴミ｜日付｜時刻（日付と時刻の間に縦区切り線） */}
+              <div className="flex items-stretch">
+                <div className="flex items-center shrink-0">
+                  {garbages.length > 0 ? (
+                    <div className="rounded-xl text-white font-bold flex items-center justify-center text-center leading-tight px-1" style={{width: 52, height: 52, fontSize: 11, backgroundColor: garbHex(garbages[0])}}>{garbages[0].name}</div>
+                  ) : null}
+                </div>
+                <div className="flex flex-col justify-center px-2.5 shrink-0">
+                  <span className="text-[10px] font-bold text-slate-500 leading-none mb-1">{getWareki(displayDate)}</span>
+                  <div className="flex items-baseline gap-1">
+                    <span className="text-[22px] font-black text-slate-900 leading-none">{displayDate.getMonth()+1}月{displayDate.getDate()}日</span>
+                    <span className="text-xs font-bold" style={{color: getDayColor(displayDate)}}>({dayNamesShort[displayDate.getDay()]})</span>
+                  </div>
+                </div>
+                <div className="self-stretch bg-slate-200 my-1" style={{width: 1}} />
+                <div className="flex-1 flex items-center justify-center min-w-0">
+                  <span className="font-black text-slate-900 leading-none tabular-nums" style={{fontSize: 40, letterSpacing: '-0.02em'}}>{currentTime}</span>
+                </div>
               </div>
-              {/* ゴミタグ（日付の右隣・改行させない） */}
-              <div className="flex gap-2 flex-wrap">
-                {garbages.map(g => (
-                  <span key={g.id} className={`${g.bg} ${g.text || 'text-white'} text-sm font-bold px-4 py-1.5 rounded-full whitespace-nowrap shrink-0`}>{g.name}</span>
-                ))}
-              </div>
-            </div>
-            {/* 行2: 今日の固定支出（左寄せ・インデント統一） */}
-            <div className="flex flex-col items-center gap-2 mb-4 px-1" style={{minHeight: todayExpenses.length > 0 ? "auto" : "0"}}>
-              {todayExpenses.map(e => {
-                const isCompleted = completedExpenses.includes(e.id);
-                const acc = e.accountLabel;
-                const ACC_COLORS_MAP = { '予': '#000000', '松': '#4285f4', '新': '#fbbc04', 'か': '#ff6d01', 'Ⅲ': '#f3f3f3', 'P': '#ea4335', 'IC': '#34a853', '現': '#999999', 'T': '#0246A1', 'N': '#ea4335', 'ac': '#c62828' };
-                const bgColor = ACC_COLORS_MAP[acc] || '#8cd2e6';
-                const txtColor = acc === 'Ⅲ' ? '#333333' : '#ffffff';
-                return (
-                  <div key={e.id} onClick={() => {
-                    if (e.type === 'utility') {
-                      toggleUtilityPaid(e.category, displayYM);
-                    } else {
-                      toggleExpenseComplete(e.id);
-                    }
-                  }} className={`flex items-center gap-2 w-full max-w-[260px] cursor-pointer active:opacity-60`}>
-                    {acc && (
-                      <span className={`w-7 h-7 rounded-lg text-xs font-black flex items-center justify-center shrink-0${acc === 'Ⅲ' ? ' border border-slate-900' : ''}`} style={{backgroundColor: bgColor, color: txtColor}}>{acc}</span>
+              {/* 下段: 天気（旭川・取得できたときのみ表示） */}
+              {weather && weather.codes && weather.codes.length > 0 && (
+                <div className="mt-3">
+                  <div className="flex items-center gap-2 mb-1.5">
+                    <span className="flex items-center gap-1.5">{wxKindsToday.map(k => <span key={k} className="flex">{wxIconSvg(k)}</span>)}</span>
+                    {weather.max != null && (
+                      <span className="text-[15px] font-bold tabular-nums"><span style={{color: '#ea4335'}}>{weather.max}°</span> <span className="text-slate-400">/</span> <span style={{color: '#2563eb'}}>{weather.min}°</span></span>
                     )}
-                    <span className="text-[1.2rem] font-bold text-slate-800 flex-1 min-w-0 truncate text-left">{e.name || e.category}</span>
-                    <span className="text-[1.2rem] font-bold text-slate-800 shrink-0 text-right">¥{e.amount.toLocaleString()}</span>
                   </div>
-                );
-              })}
-            </div>
-            {/* 行3: 時計（大・中央配置）＋日付変更矢印（左右・固定位置。時計の時刻の幅に影響されない） */}
-            <div className="flex items-center justify-between mb-1 mx-auto w-full" style={{maxWidth: '340px'}}>
-              <button onClick={() => setDisplayDate(d => { const n = new Date(d); n.setDate(n.getDate()-1); return n; })} className="shrink-0 flex items-center justify-center active:opacity-50" style={{color: '#94a3b8'}} aria-label="前日">
-                <svg className="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7"/></svg>
-              </button>
-              <span className="font-black text-slate-900 leading-none text-center flex-1 min-w-0" style={{fontSize: '5.5rem', letterSpacing: '-0.04em'}}>{currentTime}</span>
-              <button onClick={() => setDisplayDate(d => { const n = new Date(d); n.setDate(n.getDate()+1); return n; })} className="shrink-0 flex items-center justify-center active:opacity-50" style={{color: '#94a3b8'}} aria-label="翌日">
-                <svg className="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7"/></svg>
-              </button>
-            </div>
-            {/* 行4: プロ野球（中央配置）※ SHOW_BASEBALL で非表示にしている */}
-            {SHOW_BASEBALL && todaysBaseballs.length > 0 ? (
-              <div className="flex flex-col items-center gap-1 mb-4">
-                {todaysBaseballs.map(b => (
-                  <div key={b.id} className="flex items-center gap-3 text-black">
-                    <span className="bg-black text-white px-4 py-1 rounded-full text-[1.1rem] font-bold leading-none flex items-center justify-center min-w-[3.5rem]">{b.title || b.opponent}</span>
-                    <span className="text-[1.4rem] font-black">{b.time}</span>
-                    {b.stadium && <span className="text-[1.4rem] font-black">{b.stadium}</span>}
+                  <div className="relative">
+                    <div className="flex w-full" style={{gap: 3}}>
+                      {Array.from({length: 24}).map((_, h) => {
+                        const code = weather.codes[h];
+                        const kind = (code == null) ? null : wxKind(code);
+                        const past = isViewingRealToday && (h + 1) <= nowHourFrac;
+                        const col = (kind == null) ? '#e5e7eb' : (past ? WX_PAST[kind] : WX_COLOR[kind]);
+                        return <span key={h} className="flex-1 rounded-sm" style={{backgroundColor: col, aspectRatio: '1 / 1', maxHeight: 12}} />;
+                      })}
+                    </div>
+                    {isViewingRealToday && (
+                      <span className="absolute rounded-full" style={{top: -3, bottom: -3, width: 2, marginLeft: -1, backgroundColor: '#1e293b', left: `${(nowHourFrac / 24) * 100}%`}} />
+                    )}
                   </div>
-                ))}
-              </div>
-            ) : null}
+                  <div className="flex justify-between text-[8px] font-bold text-slate-500 mt-0.5 px-0.5"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* ── 配達予定カード ── */}
-          {todaysDeliveries.length > 0 && (
-            <div className="px-5 space-y-2 mb-3">
-              {todaysDeliveries.map(d => {
-                const isCompleted = completedDeliveries.includes(d.id);
-                const short = carrierShort[d.carrier] || d.carrier.charAt(0).toUpperCase();
-                const bgCls = carrierBg[d.carrier] || 'bg-gray-400';
-                const trackUrl = d.carrier === 'yamato' ? `${urls.yamato}${d.num}` : (['amazon','yodobashi','trial','aeon'].includes(d.carrier) ? urls[d.carrier] : `${urls[d.carrier]}${d.num}`);
-                return (
-                  <div key={d.id} className="bg-white rounded-2xl px-4 py-3 shadow-sm flex items-center gap-3">
-                    {/* 業者アイコン */}
-                    <a href={trackUrl} target="_blank" className={`w-12 h-12 rounded-2xl ${bgCls} text-white font-black text-xl flex items-center justify-center shrink-0 active:opacity-70`} onClick={(ev) => ev.stopPropagation()}>
-                      {short}
-                    </a>
-                    {/* 情報（タップで編集） */}
-                    <div className="flex-1 min-w-0 cursor-pointer active:opacity-60 flex items-center gap-3 self-stretch" onClick={() => { setEditDelivery(d); setShowDeliveryModal(true); }}>
-                      <div className="flex flex-col justify-center w-[95px] shrink-0 h-full">
-                        <div className="text-[13px] font-bold text-slate-900 leading-none mb-1 whitespace-nowrap">{d.timeSlot || '指定なし'}</div>
-                        <div className="text-[9px] text-slate-300 font-medium truncate leading-none">{d.num || '番号なし'}</div>
-                      </div>
-                      {d.remark && (
-                        <div className="text-[20px] font-black text-slate-800 truncate flex-1 leading-none flex items-center h-full">{d.remark}</div>
-                      )}
-                    </div>
-                    {/* 削除アイコン */}
-                    <button
-                      onClick={() => deleteDelivery(d.id)}
-                      className="w-9 h-9 flex items-center justify-center text-slate-400 active:text-slate-600 shrink-0"
-                    >
-                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M6 7h12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-7 0v12a1 1 0 001 1h6a1 1 0 001-1V7"/>
-                      </svg>
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          {/* 配達は左カードのタイムラインに統合（旧・配達予定カードは廃止） */}
 
           {/* ── アニメ放映日 ── ※ SHOW_ANIME で非表示にしている */}
           {SHOW_ANIME && todaysAnimes.length > 0 && (
@@ -1152,84 +1154,146 @@
             </div>
           )}
 
-          {/* ── ToDo・予定 ── （アニメを出していた位置） */}
-          <div className="px-5 mb-3 space-y-2">
-            {todaysTodos.map(t => {
-              const isPlan = t.kind === 'plan';
-              const ps = PRIORITY_STYLE[t.priority] || PRIORITY_STYLE.C;
-              const mapUrl = t.place ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(t.place)}` : '';
-              const timeText = (t.start || t.end) ? `${t.start || ''}${t.end ? '〜' + t.end : (t.start ? '〜' : '')}` : '';
-              if (t.kind === 'shopping') {
-                const cl = Array.isArray(t.checklist) ? t.checklist : [];
-                return (
-                  <div key={t.id} className="rounded-2xl shadow-sm bg-white px-4 py-3">
-                    <div className="flex items-start gap-3">
-                      <div onClick={() => setEditingTodo(t)} className="flex-1 min-w-0 flex items-start gap-3 cursor-pointer active:opacity-70">
-                        <div className="flex flex-col justify-center w-[95px] shrink-0">
-                          {timeText && <div className="text-[13px] font-bold text-slate-900 leading-tight whitespace-nowrap">{timeText}</div>}
-                          {t.place && (
-                            <a href={mapUrl} target="_blank" rel="noopener" className="flex items-center gap-0.5 text-[12px] font-bold text-sky-600 active:opacity-60 truncate mt-0.5" onClick={e => e.stopPropagation()}>
-                              <svg className="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a2 2 0 01-2.828 0l-4.243-4.243a8 8 0 1111.314 0z"/><circle cx="12" cy="11" r="2.5"/></svg>
-                              <span className="truncate">{t.place}</span>
-                            </a>
-                          )}
+          {/* ── 2カラム（左: 固定支出＋予定/買い物/配達タイムライン＋ToDo ／ 右: 口座＋食費＋本棚/お気に入り） ── */}
+          <div className="px-4 pb-2 flex items-start gap-2.5">
+            {/* 左カラム */}
+            <div className="min-w-0" style={{ flex: '1 1 66%' }}>
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-3 py-3">
+                {/* 今日の固定支出（アイコン｜名称｜¥金額。タップで支払い済み） */}
+                {todayExpenses.length > 0 && (
+                  <div className="space-y-1.5">
+                    {todayExpenses.map(e => {
+                      const acc = e.accountLabel;
+                      const bg = ({ '予': '#000000', '松': '#4285f4', '新': '#fbbc04', 'か': '#ff6d01', 'Ⅲ': '#f3f3f3', 'P': '#ea4335', 'IC': '#34a853', '現': '#999999', 'ac': '#c62828' })[acc] || '#8cd2e6';
+                      const txt = acc === 'Ⅲ' ? '#333333' : '#ffffff';
+                      const isC = completedExpenses.includes(e.id);
+                      return (
+                        <div key={e.id} onClick={() => { e.type === 'utility' ? toggleUtilityPaid(e.category, displayYM) : toggleExpenseComplete(e.id); }} className={`flex items-center gap-2 cursor-pointer active:opacity-60 ${isC ? 'opacity-40' : ''}`}>
+                          {acc && <span className={`shrink-0 flex items-center justify-center font-black ${acc === 'Ⅲ' ? 'border border-slate-900' : ''}`} style={{ width: 22, height: 22, borderRadius: 7, fontSize: 10, backgroundColor: bg, color: txt }}>{acc}</span>}
+                          <span className="flex-1 min-w-0 truncate text-left font-bold text-slate-800" style={{ fontSize: 11.5, textDecoration: isC ? 'line-through' : 'none' }}>{e.name || e.category}</span>
+                          <span className="shrink-0 font-bold text-slate-800 tabular-nums" style={{ fontSize: 11.5 }}>¥{e.amount.toLocaleString()}</span>
                         </div>
-                        <div className="flex-1 min-w-0 text-[17px] font-bold text-slate-800 text-left leading-snug" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{t.text}</div>
-                      </div>
-                      <button onClick={(e) => { e.stopPropagation(); deleteTodo(t.id); }} className="w-8 h-8 flex items-center justify-center text-slate-400 active:text-slate-600 shrink-0">
-                        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M6 7h12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-7 0v12a1 1 0 001 1h6a1 1 0 001-1V7"/></svg>
-                      </button>
-                    </div>
-                    {/* チェックリストの開始位置を予定テキスト（品名）に合わせる：時刻列 w-[95px] + gap-3(12px) = 107px 分インデント */}
-                    {cl.length > 0 && (
-                      <div className="mt-2.5 space-y-2" style={{ paddingLeft: '107px' }}>
-                        {cl.map((c, i) => (
-                          <div key={i} onClick={() => toggleChecklistItem(t.id, i)} className="flex items-center gap-2.5 cursor-pointer active:opacity-70">
-                            <span className={`w-5 h-5 rounded border-2 flex items-center justify-center shrink-0 ${c.checked ? 'border-transparent' : 'border-slate-300'}`} style={c.checked ? { backgroundColor: THEME, color: '#fff' } : { color: 'transparent' }}>
-                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={3.5}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7"/></svg>
-                            </span>
-                            <span className={`text-[15px] font-bold ${c.checked ? 'text-slate-400' : 'text-slate-900'}`}>{c.text}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                      );
+                    })}
+                    <div className="border-t border-slate-200 mt-2.5" />
                   </div>
-                );
-              }
-              return (
-                <div key={t.id} className="rounded-2xl shadow-sm flex items-center gap-3 px-4 py-3 min-h-[72px]" style={{ backgroundColor: isPlan ? '#ffffff' : ps.bg }}>
-                  {isPlan ? (
-                    /* 予定：左に時刻(黒)＋場所、右にスペースを使って内容（左揃え・最大2行） */
-                    <div onClick={() => setEditingTodo(t)} className="flex-1 min-w-0 flex items-center gap-3 cursor-pointer active:opacity-70">
-                      <div className="flex flex-col justify-center w-[95px] shrink-0">
-                        {timeText && <div className="text-[13px] font-bold text-slate-900 leading-tight whitespace-nowrap">{timeText}</div>}
-                        {t.place && (
-                          <a href={mapUrl} target="_blank" rel="noopener" className="flex items-center gap-0.5 text-[12px] font-bold text-sky-600 active:opacity-60 truncate mt-0.5" onClick={e => e.stopPropagation()}>
-                            <svg className="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a2 2 0 01-2.828 0l-4.243-4.243a8 8 0 1111.314 0z"/><circle cx="12" cy="11" r="2.5"/></svg>
-                            <span className="truncate">{t.place}</span>
-                          </a>
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0 text-[17px] font-bold text-slate-800 text-left leading-snug" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{t.text}</div>
+                )}
+
+                {/* 予定（予定・買い物・配達をタイムライン統合。○＝削除） */}
+                {(() => {
+                  const planRows = todaysTodos.filter(t => t.kind !== 'todo').map(t => ({
+                    key: 't' + t.id, kind: t.kind, item: t,
+                    min: t.start ? (parseInt(t.start.split(':')[0]) * 60 + parseInt(t.start.split(':')[1] || '0')) : null,
+                    timeText: (t.start || t.end) ? `${t.start || ''}${t.end ? '〜' + t.end : (t.start ? '〜' : '')}` : '',
+                    title: t.text, place: t.place, dot: '#009BE5',
+                  }));
+                  const delivRows = todaysDeliveries.map(d => ({
+                    key: 'd' + d.id, kind: 'delivery', deliv: d,
+                    min: null, timeText: (d.timeSlot && d.timeSlot !== '指定なし') ? d.timeSlot : '',
+                    title: d.remark || '荷物', place: '', dot: '#f97316',
+                  }));
+                  const allday = [...planRows, ...delivRows].filter(r => r.min == null);
+                  const timed = [...planRows, ...delivRows].filter(r => r.min != null).sort((a, b) => a.min - b.min);
+                  const rows = [...allday, ...timed];
+                  if (rows.length === 0) return null;
+                  return (
+                    <div className="mt-2.5">
+                      {rows.map((r, idx) => {
+                        const cl = (r.item && r.item.kind === 'shopping' && Array.isArray(r.item.checklist)) ? r.item.checklist : [];
+                        const shortTime = r.timeText && r.timeText.length <= 5 ? r.timeText : '';
+                        return (
+                          <div key={r.key} className="flex gap-1.5">
+                            <span className="shrink-0 text-right pt-0.5 font-bold text-slate-500 tabular-nums" style={{ width: 26, fontSize: 10 }}>{shortTime}</span>
+                            <span className="shrink-0 flex flex-col items-center" style={{ width: 14 }}>
+                              <span className="rounded-full shrink-0" style={{ width: 10, height: 10, marginTop: 4, backgroundColor: r.dot }} />
+                              {idx < rows.length - 1 && <span className="flex-1" style={{ width: 1, background: '#e2e8f0', marginTop: 2, minHeight: 6 }} />}
+                            </span>
+                            <div className="flex-1 min-w-0 pb-3">
+                              <div className="flex items-start gap-2">
+                                <span onClick={() => { r.kind === 'delivery' ? deleteDelivery(r.deliv.id) : deleteTodo(r.item.id); }} className="shrink-0 rounded-full border-2 border-slate-400 cursor-pointer active:opacity-60" style={{ width: 18, height: 18, marginTop: 1, boxSizing: 'border-box' }} aria-label="削除" />
+                                <div onClick={() => { r.kind === 'delivery' ? (setEditDelivery(r.deliv), setShowDeliveryModal(true)) : setEditingTodo(r.item); }} className="flex-1 min-w-0 cursor-pointer active:opacity-70">
+                                  <div className="font-bold text-slate-900 leading-snug" style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.title}</div>
+                                  {r.place && <div className="font-bold leading-snug truncate" style={{ fontSize: 11, color: '#0284c7' }}>{r.place}</div>}
+                                  {r.timeText && r.timeText.length > 5 && <div className="text-slate-500 tabular-nums" style={{ fontSize: 10 }}>{r.timeText}</div>}
+                                </div>
+                              </div>
+                              {cl.length > 0 && (
+                                <ul className="mt-2" style={{ paddingLeft: 20 }}>
+                                  {cl.map((c, i) => (
+                                    <li key={i} onClick={() => toggleChecklistItem(r.item.id, i)} className="flex items-center gap-2 cursor-pointer active:opacity-70 mb-1">
+                                      <span className="shrink-0 flex items-center justify-center" style={{ width: 16, height: 16, borderRadius: 4, border: c.checked ? 'none' : '2px solid #e2e8f0', backgroundColor: c.checked ? '#009be5' : 'transparent', color: '#fff', boxSizing: 'border-box' }}>
+                                        {c.checked && <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round"><path d="M5 13l4 4L19 7" /></svg>}
+                                      </span>
+                                      <span className="font-bold" style={{ fontSize: 11, color: c.checked ? '#94a3b8' : '#0f172a' }}>{c.text}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                  ) : (
-                    /* ToDo：内容のみ（帯なし） */
-                    <div onClick={() => setEditingTodo(t)} className="flex-1 min-w-0 cursor-pointer active:opacity-70">
-                      <div className={`text-[16px] font-bold text-slate-900 leading-snug ${t.done ? 'completed-item' : ''}`} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.text}</div>
-                    </div>
-                  )}
-                  {/* 削除 */}
-                  <button onClick={(e) => { e.stopPropagation(); deleteTodo(t.id); }} className="w-8 h-8 flex items-center justify-center text-slate-400 active:text-slate-600 shrink-0">
-                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M6 7h12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-7 0v12a1 1 0 001 1h6a1 1 0 001-1V7"/></svg>
-                  </button>
+                  );
+                })()}
+
+                {/* ToDo（優先度色ピル・○で削除） */}
+                {todaysTodos.filter(t => t.kind === 'todo').length > 0 && (
+                  <div className="mt-1 pt-3 border-t border-slate-200 space-y-1.5">
+                    {todaysTodos.filter(t => t.kind === 'todo').map(t => {
+                      const ps = PRIORITY_STYLE[t.priority] || PRIORITY_STYLE.C;
+                      return (
+                        <div key={t.id} className="flex items-center gap-2 px-2.5 py-2" style={{ backgroundColor: ps.bg, borderRadius: 10 }}>
+                          <span onClick={() => deleteTodo(t.id)} className="shrink-0 rounded-full border-2 border-slate-400 cursor-pointer active:opacity-60" style={{ width: 18, height: 18, boxSizing: 'border-box' }} aria-label="削除" />
+                          <span onClick={() => setEditingTodo(t)} className="flex-1 min-w-0 font-bold text-slate-900 cursor-pointer active:opacity-70" style={{ fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.text}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* ＋ 追加 */}
+                <button onClick={() => setShowTodoModal(true)} className="w-full flex items-center justify-center gap-1 py-2.5 mt-1 text-slate-400 font-bold active:opacity-60" style={{ fontSize: 12 }}>
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" /></svg>
+                  追加
+                </button>
+              </div>
+            </div>
+
+            {/* 右カラム */}
+            <div className="shrink-0" style={{ flex: '0 0 34%', width: '34%' }}>
+              {/* 口座残高 */}
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-2.5 py-3 mb-2.5">
+                <div className="font-black text-slate-500 mb-1.5" style={{ fontSize: 11 }}>口座</div>
+                <div className="mb-2">
+                  <div className="text-slate-400 font-bold" style={{ fontSize: 10 }}>現金資産総収支</div>
+                  <div className="font-black tabular-nums leading-tight" style={{ fontSize: 15, color: cashBalanceTotalForHome < 0 ? '#ea4335' : '#009be5' }}>¥{cashBalanceTotalForHome.toLocaleString()}</div>
                 </div>
-              );
-            })}
-            {/* ＋ 追加ボタン（ToDo/予定/買い物/荷物 を1つのポップアップに統合） */}
-            <button onClick={() => setShowTodoModal(true)} className="w-full flex items-center justify-center gap-1 py-2.5 text-slate-400 font-bold active:opacity-60">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14"/></svg>
-              <span className="text-sm">荷物/ToDo/予定/買い物を追加</span>
-            </button>
+                {cashAccountsForHome.map(acc => {
+                  const bal = getBalanceForHome(acc.label, safeCashAssetsForHome[acc.id]);
+                  const txt = acc.label === 'Ⅲ' ? '#333333' : '#ffffff';
+                  return (
+                    <div key={acc.id} className="flex items-center gap-1.5 py-0.5">
+                      <span className={`shrink-0 flex items-center justify-center font-black ${acc.label === 'Ⅲ' ? 'border border-slate-900' : ''}`} style={{ width: 22, height: 22, borderRadius: 8, fontSize: 9.5, backgroundColor: acc.color, color: txt }}>{acc.label}</span>
+                      <span className="shrink-0 text-slate-400 font-bold" style={{ fontSize: 10 }}>¥</span>
+                      <span className="flex-1 text-right font-bold text-slate-800 tabular-nums" style={{ fontSize: 12 }}>{Number(bal || 0).toLocaleString()}</span>
+                    </div>
+                  );
+                })}
+                <button onClick={onOpenKakeibo} className="w-full mt-1.5 py-1.5 font-bold active:opacity-60" style={{ fontSize: 11, color: '#009be5' }}>家計簿を開く</button>
+              </div>
+              {/* 今日の食費ボタン（黄）→ 入力ポップアップ */}
+              <button onClick={onOpenFood} className="w-full rounded-2xl text-white font-black active:opacity-70 mb-2.5" style={{ fontSize: 12.5, padding: 11, backgroundColor: '#eab308' }}>今日の食費</button>
+              {/* 本棚・お気に入り */}
+              <div className="flex gap-1.5">
+                <button onClick={onOpenBookshelf} className="flex-1 flex items-center justify-center active:opacity-70" style={{ minHeight: 38, borderRadius: 10, backgroundColor: '#f97316' }} aria-label="本棚を開く">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="#fff" stroke="#fff" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z" /><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z" /></svg>
+                </button>
+                <button onClick={onOpenWishlist} className="flex-1 flex items-center justify-center active:opacity-70" style={{ minHeight: 38, borderRadius: 10, backgroundColor: '#009BE5', color: '#fff' }} aria-label="お気に入りを開く">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
+                </button>
+              </div>
+            </div>
           </div>
 
           {/* 予定が何もない日の「予定はありません」表示は非表示（ユーザー要望により削除） */}
@@ -4909,7 +4973,7 @@
       }
 
       const renderContent = () => {
-        return <ScheduleTab scheduleData={scheduleData} updateScheduleField={updateScheduleField} expenses={expenses} handleAddData={handleAddData} currentYearMonth={currentYearMonth} todayDay={todayDay} scheduleDatePrev={scheduleDatePrev} scheduleDateNext={scheduleDateNext} showDeliveryModalGlobal={showDeliveryModalGlobal} onDeliveryModalClose={() => setShowDeliveryModalGlobal(false)} fixedCosts={fixedCosts} utilityPaid={utilityPaid} displayDate={displayDate} setDisplayDate={setDisplayDate} currentElectricBudget={currentElectricBudget} currentGasBudget={currentGasBudget} monthlySpents={monthlySpents} toggleUtilityPaid={toggleUtilityPaid} dailyBalance={dailyBalance} setDailyBalance={setDailyBalance} />;
+        return <ScheduleTab scheduleData={scheduleData} updateScheduleField={updateScheduleField} expenses={expenses} handleAddData={handleAddData} currentYearMonth={currentYearMonth} todayDay={todayDay} scheduleDatePrev={scheduleDatePrev} scheduleDateNext={scheduleDateNext} showDeliveryModalGlobal={showDeliveryModalGlobal} onDeliveryModalClose={() => setShowDeliveryModalGlobal(false)} fixedCosts={fixedCosts} utilityPaid={utilityPaid} displayDate={displayDate} setDisplayDate={setDisplayDate} currentElectricBudget={currentElectricBudget} currentGasBudget={currentGasBudget} monthlySpents={monthlySpents} toggleUtilityPaid={toggleUtilityPaid} dailyBalance={dailyBalance} setDailyBalance={setDailyBalance} cashAccountsForHome={cashAccountsForHome} getBalanceForHome={getBalanceForHome} safeCashAssetsForHome={safeCashAssetsForHome} cashBalanceTotalForHome={cashBalanceTotalForHome} onOpenKakeibo={() => { setShowKakeiboPage(true); setKakeiboSubPage(null); }} onOpenBookshelf={() => { setShowBookshelf(true); setBookshelfDetailId(null); }} onOpenWishlist={() => { setShowWishlist(true); setShowBookshelf(false); }} onOpenFood={() => setShowQuickExpense(true)} />;
       };
 
       const renderKakeiboContent = () => {
@@ -4932,28 +4996,22 @@
           </div>
           {/* ── タブバー: 各アイコンを独立した丸アイコンで表示（日付矢印は矢印単体・丸なし） ── */}
           <nav className="fixed bottom-0 w-full max-w-[100vw] z-50" style={{fontFamily: '-apple-system, "Helvetica Neue", Arial, sans-serif', paddingBottom: 'env(safe-area-inset-bottom, 12px)', backgroundColor: '#f5f5f7', boxShadow: '0 -1px 10px rgba(0,0,0,0.08)'}}>
-            {/* ── 食費バー（当月：実支出/予算・HP式）丸アイコンの上に常時表示 ── */}
-            {(() => {
-              const foodSpent = realCurrentMonthlySpents.food;
-              const foodBudget = Number(realCurrentFoodBudget.amount || 0);
-              const over = foodBudget > 0 && foodSpent > foodBudget;
-              const remainingPct = foodBudget > 0 ? ((foodBudget - foodSpent) / foodBudget) * 100 : 100;
-              const remainingRatio = Math.max(0, Math.min(1, remainingPct / 100));
-              const barColor = remainingPct >= 35 ? '#0FBD15' : remainingPct >= 21 ? '#eab308' : '#ef4444';
-              return (
-                <div className="px-6 pt-1.5 pb-0.5">
-                  <div className="flex justify-end mb-1">
-                    <span className="text-sm font-black tabular-nums" style={{color: over ? '#ef4444' : '#334155'}}>
-                      {foodSpent.toLocaleString()}円<span className="text-slate-500 font-bold"> / {foodBudget.toLocaleString()}円</span>
-                    </span>
-                  </div>
-                  <div className="w-full h-2.5 rounded-full overflow-hidden" style={{backgroundColor: '#475569'}}>
-                    <div className="h-full rounded-full transition-all" style={{width: `${remainingRatio * 100}%`, backgroundColor: barColor}} />
-                  </div>
-                </div>
-              );
-            })()}
-            <div className="flex items-center justify-evenly pt-3 pb-2">
+            {/* ── 最下部ナビ：前日・ホーム・リロード・翌日（横幅フル・同じアイコン） ── */}
+            <div className="flex items-center px-2 pt-2 pb-1">
+              <button onClick={() => setDisplayDate(d => { const n = new Date(d); n.setDate(n.getDate()-1); return n; })} className="flex-1 flex items-center justify-center py-2.5 active:opacity-50" style={{ color: '#64748b' }} aria-label="前日">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+              </button>
+              <button onClick={() => { setShowKakeiboPage(false); setShowBookshelf(false); setShowWishlist(false); resetToToday(); }} className="flex-1 flex items-center justify-center py-2.5 active:opacity-50" style={{ color: '#64748b' }} aria-label="ホーム">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/></svg>
+              </button>
+              <button onClick={() => window.location.reload()} className="flex-1 flex items-center justify-center py-2.5 active:opacity-50" style={{ color: '#64748b' }} aria-label="再読み込み">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><path d="M20 12a8 8 0 1 1-2.35-5.65"/><path d="M20 4v5h-5"/></svg>
+              </button>
+              <button onClick={() => setDisplayDate(d => { const n = new Date(d); n.setDate(n.getDate()+1); return n; })} className="flex-1 flex items-center justify-center py-2.5 active:opacity-50" style={{ color: '#64748b' }} aria-label="翌日">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+              </button>
+            </div>
+            <div className="flex items-center justify-evenly pt-3 pb-2" style={{ display: 'none' }}>
 
               {/* 本棚（開いた本）＝オレンジ */}
               <button

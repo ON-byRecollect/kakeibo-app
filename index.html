@@ -330,7 +330,11 @@
         scheduleFlush(400);
       };
 
-      return { data, updateField, loading };
+      // ローカルの data だけ即時反映する（Supabaseへは書かない）。
+      // RPC（adjust_cash_balance）がサーバー側を書いた後、戻り値で画面を即更新するのに使う。
+      const patchLocalData = (key, value) => { setData(prev => ({ ...(prev || {}), [key]: value })); };
+
+      return { data, updateField, loading, patchLocalData };
     }
 
     const ACCOUNT_COLORS = {
@@ -4314,7 +4318,7 @@
         setScheduleDateNext(0);
       };
 
-      const { data, updateField, loading } = useSharedData();
+      const { data, updateField, loading, patchLocalData } = useSharedData();
 
       if (loading) {
          return (
@@ -4393,21 +4397,31 @@
       const LABEL_TO_CASH_ID = { '予': 'yo', '松': 'matsu', '新': 'shin', 'か': 'ka', 'Ⅲ': 'three', 'P': 'p', 'IC': 'ic', 'ac': 'ac', '現': 'gen' };
       const FOOD_CATS = ['外食', '自炊'];
       // deltas: { 口座ラベル: 引く金額 }（マイナスで足し戻し）。複数口座をまとめて1回で反映。
-      const applyCashDeltas = (deltas) => {
-        const base = cashAssets || {};
-        const next = { ...base };
-        let changed = false;
+      // 残金の更新は Supabase の RPC adjust_cash_balance に一本化（原子的・ガード・履歴記録）。
+      // 画面は RPC 成功時の戻り値でローカルのみ即時反映する（丸ごと上書きはしない）。
+      const applyCashDeltas = (deltas, reason) => {
+        const adjustments = [];
         Object.keys(deltas).forEach(label => {
           const id = LABEL_TO_CASH_ID[label];
           const sub = Number(deltas[label] || 0);
           if (!id || !sub) return;
-          const v = Number(next[id] || 0) - sub;
-          next[id] = v === 0 ? '' : v;
-          changed = true;
+          adjustments.push({ account: id, delta: -sub }); // sub=引く額 → delta: 負で引落・正で戻し
         });
-        if (changed) setCashAssets(next);
+        if (adjustments.length === 0) return;
+        supabase.rpc('adjust_cash_balance', { adjustments, reason: String(reason || '残金調整').slice(0, 60) })
+          .then(({ data: res, error }) => {
+            if (error) { console.error('残金調整エラー', error); return; }
+            if (res && res.ok) {
+              if (res.cashAssets) patchLocalData('cashAssets', res.cashAssets);
+            } else if (res && res.blocked === 'insufficient') {
+              const lbl = Object.keys(LABEL_TO_CASH_ID).find(k => LABEL_TO_CASH_ID[k] === res.account) || res.account;
+              alert(`「${lbl}」の残高が不足するため、残金の自動調整を行いませんでした。`);
+            }
+            // blocked==='unset'（残高未入力の口座）は自動調整せず静かにスキップ
+          })
+          .catch(err => console.error('残金調整エラー', err));
       };
-      const adjustCashByLabel = (label, sub) => { if (label && Number(sub)) applyCashDeltas({ [label]: Number(sub) }); };
+      const adjustCashByLabel = (label, sub, reason) => { if (label && Number(sub)) applyCashDeltas({ [label]: Number(sub) }, reason); };
       // 食費はその月の「食費予算」に設定された口座から引く（日々の食費入力は口座情報を持たないため）
       const foodAccountForYM = (ym) => (((utilityBudgets[ym] && utilityBudgets[ym].food) || safeBudgets.food) || {}).account;
 
@@ -4418,7 +4432,8 @@
          updateField('utilityPaid', { ...utilityPaid, [category]: newList });
          // 支払い済み↔未払いに応じて、その月の予算額を該当口座の残金から増減
          const b = (utilityBudgets[ym] && utilityBudgets[ym][category]) || safeBudgets[category] || {};
-         adjustCashByLabel(b.account, wasPaid ? -Number(b.amount || 0) : Number(b.amount || 0));
+         const utilName = category === 'electric' ? '電気' : category === 'gas' ? 'ガス' : category;
+         adjustCashByLabel(b.account, wasPaid ? -Number(b.amount || 0) : Number(b.amount || 0), `光熱費: ${utilName}${wasPaid ? '（戻し）' : ''}`);
       };
 
       // 固定費の支払い済みトグル（残金増減込み・各入口を一本化）
@@ -4429,7 +4444,7 @@
          setFixedCosts(fixedCosts.map(c => c.id === id
            ? { ...c, paidMonths: wasPaid ? (c.paidMonths || []).filter(m => m !== targetYM) : [...(c.paidMonths || []), targetYM] }
            : c));
-         adjustCashByLabel(cost.accountLabel, wasPaid ? -Number(cost.amount || 0) : Number(cost.amount || 0));
+         adjustCashByLabel(cost.accountLabel, wasPaid ? -Number(cost.amount || 0) : Number(cost.amount || 0), `固定費: ${cost.name || '未設定'}${wasPaid ? '（戻し）' : ''}`);
       };
 
       // 支出の編集（食費なら差額を残金に反映）
@@ -4443,7 +4458,7 @@
          const addDelta = (label, sub) => { if (label && sub) deltas[label] = (deltas[label] || 0) + sub; };
          addDelta(old ? foodAccountForYM(old.yearMonth) : null, -oldFood);
          addDelta(foodAccountForYM(newExpense.yearMonth), newFood);
-         applyCashDeltas(deltas);
+         applyCashDeltas(deltas, '食費: 修正');
       };
 
       const defaultLoans = [
@@ -4520,7 +4535,7 @@
           const exp = { id: Date.now(), amount: newData.amount, category: newData.category, day: newData.day, yearMonth: newData.yearMonth, accountLabel: newData.accountLabel };
           setExpenses([...expenses, exp]);
           // 食費は入力実額を食費口座の残金から引く
-          if (FOOD_CATS.includes(exp.category)) adjustCashByLabel(foodAccountForYM(exp.yearMonth), Number(exp.amount || 0));
+          if (FOOD_CATS.includes(exp.category)) adjustCashByLabel(foodAccountForYM(exp.yearMonth), Number(exp.amount || 0), '食費: 入力');
         }
         showAddToast();
       };
@@ -4530,7 +4545,7 @@
         const e = expenses.find(x => x.id === id);
         setExpenses(expenses.filter(expense => expense.id !== id));
         // 食費を削除したら残金に戻す
-        if (e && FOOD_CATS.includes(e.category)) adjustCashByLabel(foodAccountForYM(e.yearMonth), -Number(e.amount || 0));
+        if (e && FOOD_CATS.includes(e.category)) adjustCashByLabel(foodAccountForYM(e.yearMonth), -Number(e.amount || 0), '食費: 削除');
       };
 
       // ============================================================

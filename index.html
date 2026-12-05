@@ -723,7 +723,7 @@
       ), document.body);
     };
 
-    const ScheduleTab = ({ scheduleData, updateScheduleField, expenses, handleAddData, currentYearMonth, todayDay, scheduleDatePrev, scheduleDateNext, showDeliveryModalGlobal, onDeliveryModalClose, fixedCosts, utilityPaid, displayDate, setDisplayDate, currentElectricBudget, currentGasBudget, monthlySpents, toggleUtilityPaid, dailyBalance, setDailyBalance, cashAccountsForHome, getBalanceForHome, safeCashAssetsForHome, cashBalanceTotalForHome, onOpenKakeibo, onOpenBookshelf, onOpenWishlist, onOpenFood, toggleFixedPaid }) => {
+    const ScheduleTab = ({ scheduleData, updateScheduleField, expenses, handleAddData, currentYearMonth, todayDay, scheduleDatePrev, scheduleDateNext, showDeliveryModalGlobal, onDeliveryModalClose, fixedCosts, utilityPaid, displayDate, setDisplayDate, currentElectricBudget, currentGasBudget, monthlySpents, toggleUtilityPaid, dailyBalance, setDailyBalance, cashAccountsForHome, getBalanceForHome, safeCashAssetsForHome, cashBalanceTotalForHome, onOpenKakeibo, onOpenBookshelf, onOpenWishlist, onOpenFood, toggleFixedPaid, setCashAssets }) => {
       // 野球・アニメの表示切り替え。データ（Supabaseの baseballs / getDefaultAnimes）は残してあり、
       // 復元したいときは true に戻すだけで元通りになる。
       const SHOW_BASEBALL = false;
@@ -1067,7 +1067,7 @@
       };
 
       return (
-        <div className="flex flex-col w-full flex-1 min-h-0 overflow-hidden" style={{backgroundColor: '#f5f5f7', fontFamily: '-apple-system, "Helvetica Neue", Arial, sans-serif'}}>
+        <div className="flex flex-col w-full min-h-full pb-[120px]" style={{backgroundColor: '#f5f5f7', fontFamily: '-apple-system, "Helvetica Neue", Arial, sans-serif'}}>
 
           {/* ── バナー（ゴミ｜日付｜時刻／下段に天気バー） ── */}
           <div className="px-4 pb-2 shrink-0" style={{paddingTop: 'max(92px, calc(env(safe-area-inset-top, 0px) + 64px))'}}>
@@ -1157,10 +1157,10 @@
           )}
 
           {/* ── 2カラム（左: 固定支出＋予定/買い物/配達タイムライン＋ToDo ／ 右: 口座＋食費＋本棚/お気に入り） ── */}
-          <div className="px-4 flex items-stretch gap-2.5 flex-1 min-h-0" style={{paddingBottom: 'calc(env(safe-area-inset-bottom, 12px) + 64px)'}}>
+          <div className="px-4 pb-2 flex items-start gap-2.5">
             {/* 左カラム */}
-            <div className="min-w-0 min-h-0 flex flex-col" style={{ flex: '1 1 66%' }}>
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-3 py-3 flex-1 min-h-0 overflow-y-auto">
+            <div className="min-w-0" style={{ flex: '1 1 66%' }}>
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-3 py-3">
                 {/* 今日の固定支出（アイコン｜名称｜¥金額。タップで支払い済み） */}
                 {todayExpenses.length > 0 && (
                   <div className="space-y-1.5">
@@ -1263,7 +1263,7 @@
             </div>
 
             {/* 右カラム */}
-            <div className="shrink-0 overflow-y-auto min-h-0" style={{ flex: '0 0 34%', width: '34%' }}>
+            <div className="shrink-0" style={{ flex: '0 0 34%', width: '34%' }}>
               {/* 口座残高 */}
               <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-2.5 py-3 mb-2.5">
                 <div className="font-black text-slate-500 mb-1.5" style={{ fontSize: 11 }}>口座</div>
@@ -1273,12 +1273,18 @@
                 </div>
                 {cashAccountsForHome.map(acc => {
                   const bal = getBalanceForHome(acc.label, safeCashAssetsForHome[acc.id]);
+                  const raw = safeCashAssetsForHome[acc.id];
                   const txt = acc.label === 'Ⅲ' ? '#333333' : '#ffffff';
                   return (
                     <div key={acc.id} className="flex items-center gap-1.5 py-0.5">
-                      <span className={`shrink-0 flex items-center justify-center font-black ${acc.label === 'Ⅲ' ? 'border border-slate-900' : ''}`} style={{ width: 22, height: 22, borderRadius: 8, fontSize: 9.5, backgroundColor: acc.color, color: txt }}>{acc.label}</span>
+                      <span onClick={() => setCashAssets({ ...safeCashAssetsForHome, [acc.id]: '' })} title="タップで0にリセット" className={`shrink-0 flex items-center justify-center font-black cursor-pointer active:opacity-60 ${acc.label === 'Ⅲ' ? 'border border-slate-900' : ''}`} style={{ width: 22, height: 22, borderRadius: 8, fontSize: 9.5, backgroundColor: acc.color, color: txt }}>{acc.label}</span>
                       <span className="shrink-0 text-slate-400 font-bold" style={{ fontSize: 10 }}>¥</span>
-                      <span className="flex-1 text-right font-bold text-slate-800 tabular-nums" style={{ fontSize: 12 }}>{Number(bal || 0).toLocaleString()}</span>
+                      <input type="text" inputMode="numeric"
+                        value={raw == 0 || raw === '' || raw === undefined ? '' : Number(raw).toLocaleString()}
+                        onChange={(e) => setCashAssets({ ...safeCashAssetsForHome, [acc.id]: stripAmount(e.target.value) })}
+                        placeholder="0"
+                        className="w-0 flex-1 text-right font-bold tabular-nums bg-transparent outline-none placeholder-slate-300"
+                        style={{ fontSize: 12, color: bal < 0 ? '#ea4335' : '#1e293b' }} />
                     </div>
                   );
                 })}
@@ -4975,7 +4981,7 @@
       }
 
       const renderContent = () => {
-        return <ScheduleTab scheduleData={scheduleData} updateScheduleField={updateScheduleField} expenses={expenses} handleAddData={handleAddData} currentYearMonth={currentYearMonth} todayDay={todayDay} scheduleDatePrev={scheduleDatePrev} scheduleDateNext={scheduleDateNext} showDeliveryModalGlobal={showDeliveryModalGlobal} onDeliveryModalClose={() => setShowDeliveryModalGlobal(false)} fixedCosts={fixedCosts} utilityPaid={utilityPaid} displayDate={displayDate} setDisplayDate={setDisplayDate} currentElectricBudget={currentElectricBudget} currentGasBudget={currentGasBudget} monthlySpents={monthlySpents} toggleUtilityPaid={toggleUtilityPaid} dailyBalance={dailyBalance} setDailyBalance={setDailyBalance} cashAccountsForHome={cashAccountsForHome} getBalanceForHome={getBalanceForHome} safeCashAssetsForHome={safeCashAssetsForHome} cashBalanceTotalForHome={cashBalanceTotalForHome} onOpenKakeibo={() => { setShowKakeiboPage(true); setKakeiboSubPage(null); }} onOpenBookshelf={() => { setShowBookshelf(true); setBookshelfDetailId(null); }} onOpenWishlist={() => { setShowWishlist(true); setShowBookshelf(false); }} onOpenFood={() => setShowQuickExpense(true)} toggleFixedPaid={toggleFixedPaid} />;
+        return <ScheduleTab scheduleData={scheduleData} updateScheduleField={updateScheduleField} expenses={expenses} handleAddData={handleAddData} currentYearMonth={currentYearMonth} todayDay={todayDay} scheduleDatePrev={scheduleDatePrev} scheduleDateNext={scheduleDateNext} showDeliveryModalGlobal={showDeliveryModalGlobal} onDeliveryModalClose={() => setShowDeliveryModalGlobal(false)} fixedCosts={fixedCosts} utilityPaid={utilityPaid} displayDate={displayDate} setDisplayDate={setDisplayDate} currentElectricBudget={currentElectricBudget} currentGasBudget={currentGasBudget} monthlySpents={monthlySpents} toggleUtilityPaid={toggleUtilityPaid} dailyBalance={dailyBalance} setDailyBalance={setDailyBalance} cashAccountsForHome={cashAccountsForHome} getBalanceForHome={getBalanceForHome} safeCashAssetsForHome={safeCashAssetsForHome} cashBalanceTotalForHome={cashBalanceTotalForHome} onOpenKakeibo={() => { setShowKakeiboPage(true); setKakeiboSubPage(null); }} onOpenBookshelf={() => { setShowBookshelf(true); setBookshelfDetailId(null); }} onOpenWishlist={() => { setShowWishlist(true); setShowBookshelf(false); }} onOpenFood={() => setShowQuickExpense(true)} toggleFixedPaid={toggleFixedPaid} setCashAssets={setCashAssets} />;
       };
 
       const renderKakeiboContent = () => {
@@ -4993,7 +4999,7 @@
 
       return (
         <div className="flex flex-col h-screen w-full max-w-[100vw] overflow-hidden overflow-x-hidden relative bg-gray-50">
-          <div ref={scrollContainerRef} className="flex-1 min-h-0 overflow-hidden w-full flex flex-col">
+          <div ref={scrollContainerRef} className="flex-1 overflow-y-auto w-full no-bounce allow-scroll">
             {renderContent()}
           </div>
           {/* ── タブバー: 各アイコンを独立した丸アイコンで表示（日付矢印は矢印単体・丸なし） ── */}

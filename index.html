@@ -1042,7 +1042,7 @@
       const wxKind = (code) => {
         if (code === 0) return 'sunny';
         if (code >= 1 && code <= 3) return 'cloudy';
-        if (code === 45 || code === 48) return 'fog';
+        // 霧(45/48)は天気の選択肢から除外し「曇り」として扱う（[共有]・2026-12）
         if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 'rain';
         if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
         if (code >= 95) return 'thunder';

@@ -201,8 +201,10 @@
       const refetchTimerRef = useRef(null);
 
       // 全件取得。編集中(dirty)のキーはローカル値を保持し、古いサーバー値で入力を巻き戻さない。
+      // 通信量削減: changeHistory（PC版の変更履歴/復元用・サイズ大）はスマホ版では使わないため取得しない。
+      // ポーリング(15秒)を含む通常読み取りから除外する。契約書 v3 §5 準拠。
       const fetchAll = async () => {
-        const { data: rows, error } = await supabase.from('shared_data').select('key, value');
+        const { data: rows, error } = await supabase.from('shared_data').select('key, value').neq('key', 'changeHistory');
         if (error) { console.error('共有データの取得エラー', error); if (mountedRef.current) setLoading(false); return; }
         if (!mountedRef.current) return;
         const server = Object.fromEntries((rows || []).map(r => [r.key, r.value]));

@@ -1159,8 +1159,8 @@
           {/* ── 2カラム（左: 固定支出＋予定/買い物/配達タイムライン＋ToDo ／ 右: 口座＋食費＋本棚/お気に入り） ── */}
           <div className="px-4 pb-2 flex items-start gap-2.5">
             {/* 左カラム */}
-            <div className="min-w-0" style={{ flex: '1 1 66%' }}>
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-3 py-3">
+            <div className="min-w-0 min-h-0 flex flex-col" style={{ flex: '1 1 66%' }}>
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-3 py-3 flex-1 min-h-0 overflow-y-auto no-bounce allow-scroll" style={{ WebkitOverflowScrolling: 'touch' }}>
                 {/* 今日の固定支出（アイコン｜名称｜¥金額。タップで支払い済み） */}
                 {todayExpenses.length > 0 && (
                   <div className="space-y-1.5">
@@ -1263,17 +1263,17 @@
             </div>
 
             {/* 右カラム */}
-            <div className="shrink-0" style={{ flex: '0 0 34%', width: '34%' }}>
+            <div className="shrink-0 min-h-0 flex flex-col overflow-y-auto no-bounce allow-scroll" style={{ flex: '0 0 34%', width: '34%', WebkitOverflowScrolling: 'touch' }}>
               {/* 口座残高 */}
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-2.5 py-3 mb-2.5">
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-2.5 py-3 mb-2.5 shrink-0">
                 <div className="font-black text-slate-500 mb-1.5" style={{ fontSize: 11 }}>口座</div>
                 <div className="mb-2">
                   <div className="text-slate-400 font-bold" style={{ fontSize: 10 }}>現金資産総収支</div>
                   <div className="font-black tabular-nums leading-tight" style={{ fontSize: 15, color: cashBalanceTotalForHome < 0 ? '#ea4335' : '#009be5' }}>¥{cashBalanceTotalForHome.toLocaleString()}</div>
                 </div>
                 {cashAccountsForHome.map(acc => {
-                  const bal = getBalanceForHome(acc.label, safeCashAssetsForHome[acc.id]);
                   const raw = safeCashAssetsForHome[acc.id];
+                  const rawNum = Number(raw);
                   const txt = acc.label === 'Ⅲ' ? '#333333' : '#ffffff';
                   return (
                     <div key={acc.id} className="flex items-center gap-1.5 py-0.5">
@@ -1284,16 +1284,16 @@
                         onChange={(e) => setCashAssets({ ...safeCashAssetsForHome, [acc.id]: stripAmount(e.target.value) })}
                         placeholder="0"
                         className="w-0 flex-1 text-right font-bold tabular-nums bg-transparent outline-none placeholder-slate-300"
-                        style={{ fontSize: 12, color: bal < 0 ? '#ea4335' : '#1e293b' }} />
+                        style={{ fontSize: 12, color: (Number.isFinite(rawNum) && rawNum < 0) ? '#ea4335' : '#1e293b' }} />
                     </div>
                   );
                 })}
                 <button onClick={onOpenKakeibo} className="w-full mt-1.5 py-1.5 font-bold active:opacity-60" style={{ fontSize: 11, color: '#009be5' }}>家計簿を開く</button>
               </div>
               {/* 今日の食費ボタン（黄）→ 入力ポップアップ */}
-              <button onClick={onOpenFood} className="w-full text-white font-black active:opacity-70 mb-2.5" style={{ fontSize: 12.5, padding: 11, borderRadius: 10, backgroundColor: '#eab308' }}>今日の食費</button>
-              {/* 本棚・お気に入り */}
-              <div className="flex gap-1.5">
+              <button onClick={onOpenFood} className="w-full text-white font-black active:opacity-70 mb-2.5 shrink-0" style={{ fontSize: 12.5, padding: 11, borderRadius: 10, backgroundColor: '#eab308' }}>今日の食費</button>
+              {/* 本棚・お気に入り（右カラム最下部に寄せ、左カード底辺と揃える） */}
+              <div className="flex gap-1.5 mt-auto shrink-0">
                 <button onClick={onOpenBookshelf} className="flex-1 flex items-center justify-center active:opacity-70" style={{ minHeight: 38, borderRadius: 10, backgroundColor: '#f97316' }} aria-label="本棚を開く">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="#fff" stroke="#fff" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z" /><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z" /></svg>
                 </button>
@@ -4998,8 +4998,8 @@
       const tabs = ['予定', '資産', '固定', '変動費', 'ローン', '累計'];
 
       return (
-        <div className="flex flex-col h-screen w-full max-w-[100vw] overflow-hidden overflow-x-hidden relative bg-gray-50">
-          <div ref={scrollContainerRef} className="flex-1 overflow-y-auto w-full no-bounce allow-scroll">
+        <div className="flex flex-col h-screen w-full max-w-[100vw] overflow-hidden overflow-x-hidden relative bg-gray-50" style={{height: '100dvh'}}>
+          <div ref={scrollContainerRef} className="flex-1 min-h-0 overflow-hidden w-full flex flex-col">
             {renderContent()}
           </div>
           {/* ── タブバー: 各アイコンを独立した丸アイコンで表示（日付矢印は矢印単体・丸なし） ── */}

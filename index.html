@@ -1067,7 +1067,7 @@
       };
 
       return (
-        <div className="flex flex-col w-full flex-1 min-h-0 overflow-hidden" style={{backgroundColor: '#f5f5f7', fontFamily: '-apple-system, "Helvetica Neue", Arial, sans-serif'}}>
+        <div className="flex flex-col w-full min-h-full pb-[120px]" style={{backgroundColor: '#f5f5f7', fontFamily: '-apple-system, "Helvetica Neue", Arial, sans-serif'}}>
 
           {/* ── バナー（ゴミ｜日付｜時刻／下段に天気バー） ── */}
           <div className="px-4 pb-2 shrink-0" style={{paddingTop: 'max(92px, calc(env(safe-area-inset-top, 0px) + 64px))'}}>
@@ -1157,7 +1157,7 @@
           )}
 
           {/* ── 2カラム（左: 固定支出＋予定/買い物/配達タイムライン＋ToDo ／ 右: 口座＋食費＋本棚/お気に入り） ── */}
-          <div className="px-4 flex items-stretch gap-2.5 flex-1 min-h-0" style={{paddingBottom: 'calc(env(safe-area-inset-bottom, 12px) + 64px)'}}>
+          <div className="px-4 pb-2 flex items-start gap-2.5">
             {/* 左カラム */}
             <div className="min-w-0 min-h-0 flex flex-col" style={{ flex: '1 1 66%' }}>
               <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-3 py-3 flex-1 min-h-0 overflow-y-auto no-bounce allow-scroll" style={{ WebkitOverflowScrolling: 'touch' }}>

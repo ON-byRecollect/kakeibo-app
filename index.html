@@ -1108,9 +1108,10 @@
                   <span className="font-black text-slate-900 leading-none tabular-nums" style={{fontSize: 40, letterSpacing: '-0.02em'}}>{currentTime}</span>
                 </div>
               </div>
-              {/* 下段: 天気（旭川・取得できたときのみ表示） */}
+              {/* 下段: 天気（旭川・取得前も高さを確保し、読込完了時のレイアウトのずれを防ぐ） */}
+              <div className="mt-3" style={{ minHeight: 52 }}>
               {weather && weather.codes && weather.codes.length > 0 && (
-                <div className="mt-3">
+                <div>
                   <div className="flex items-center gap-2 mb-1.5">
                     <span className="flex items-center gap-1.5">{wxKindsToday.map(k => <span key={k} className="flex">{wxIconSvg(k)}</span>)}</span>
                     {weather.max != null && (
@@ -1134,6 +1135,7 @@
                   <div className="flex justify-between text-[8px] font-bold text-slate-500 mt-0.5 px-0.5"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
                 </div>
               )}
+              </div>
             </div>
           </div>
 

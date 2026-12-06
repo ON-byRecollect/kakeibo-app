@@ -886,20 +886,26 @@
       //                  （完了したら繰り越さない。過去日・未来日はその日に登録した分だけ）
       const realTodayStr = getYYYYMMDD(nowJST());
       const priorityRank = { A: 0, B: 1, C: 2, W: 3 };
-      const todaysTodos = (scheduleData?.todos || [])
-        .filter(t => {
-          if (t.date === targetDateStr) return true;
-          // ToDo はチェックボックス廃止（完了＝削除）。データが残る限り未消化として、実際の今日に繰り越して表示。
-          // 日付未入力（t.date === ''）も '' < targetDateStr が成立するため、登録当日以降ずっと今日に表示され続ける。
-          if (t.kind === 'todo' && t.date < targetDateStr && targetDateStr === realTodayStr) return true;
-          // 買い物：未実行（チェックリスト未完了）なら ToDo と同様に当日へ繰り越し表示
-          if (t.kind === 'shopping' && t.date < targetDateStr && targetDateStr === realTodayStr) {
-            const cl = Array.isArray(t.checklist) ? t.checklist : [];
-            const finished = cl.length > 0 && cl.every(c => c && c.checked);
-            if (!finished) return true;
-          }
-          return false;
-        })
+      // 繰り越し判定（表示対象は従来どおり。未消化の ToDo・買い物を「実際の今日」へ繰り越す）
+      const isCarriedOver = t => {
+        // ToDo はチェックボックス廃止（完了＝削除）。データが残る限り未消化として、実際の今日に繰り越して表示。
+        // 日付未入力（t.date === ''）も '' < targetDateStr が成立するため、登録当日以降ずっと今日に表示され続ける。
+        if (t.kind === 'todo' && t.date < targetDateStr && targetDateStr === realTodayStr) return true;
+        // 買い物：未実行（チェックリスト未完了）なら ToDo と同様に当日へ繰り越し表示
+        if (t.kind === 'shopping' && t.date < targetDateStr && targetDateStr === realTodayStr) {
+          const cl = Array.isArray(t.checklist) ? t.checklist : [];
+          const finished = cl.length > 0 && cl.every(c => c && c.checked);
+          if (!finished) return true;
+        }
+        return false;
+      };
+      // PC版に合わせ「当日分 → 繰り越し分」の順に並べてから安定ソートする。
+      // これにより優先度（時間）が同じ場合、当日登録分が上・繰り越し分が下にまとまる。
+      const allTodosSrc = scheduleData?.todos || [];
+      const todaysTodos = [
+        ...allTodosSrc.filter(t => t.date === targetDateStr),
+        ...allTodosSrc.filter(t => isCarriedOver(t)),
+      ]
         .sort((a, b) => {
           // 上から「予定」→「ToDo リスト」の順
           const kindRank = t => t.kind === 'plan' ? 0 : t.kind === 'shopping' ? 1 : 2;

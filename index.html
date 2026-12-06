@@ -3619,8 +3619,11 @@
       const [editMode, setEditMode] = useState(false);
       const [busy, setBusy] = useState(false);
       // フィルターは「完結/未完結」と「未読/既読」の2軸を独立に持ち、組み合わせ可能にする
-      const [completeFilter, setCompleteFilter] = useState(null); // null | 'done' | 'ongoing'
-      const [readFilter, setReadFilter] = useState(null); // null | 'read' | 'unread'
+      // PC版と同じ絞り込み：完結/読了の2グループをSetで保持。各グループは「1つだけ選択」時に絞り込む（0個=全件、2個=そのグループは絞らない）。
+      const [completeFilters, setCompleteFilters] = useState(() => new Set()); // 'done' | 'ongoing'
+      const [readFilters, setReadFilters] = useState(() => new Set()); // 'read' | 'unread'
+      const toggleCompleteFilter = (key) => setCompleteFilters(prev => { const next = new Set(prev); next.has(key) ? next.delete(key) : next.add(key); return next; });
+      const toggleReadFilter = (key) => setReadFilters(prev => { const next = new Set(prev); next.has(key) ? next.delete(key) : next.add(key); return next; });
       const fileRef = useRef(null);
       const replaceRef = useRef(null);      // 差し替え対象の本ID
       const replaceInputRef = useRef(null);
@@ -3743,59 +3746,65 @@
       };
 
       const shownBooks = books.filter(b => {
-        if (completeFilter === 'done' && !b.completed) return false;
-        if (completeFilter === 'ongoing' && b.completed) return false;
-        if (readFilter === 'read' && !b.read) return false;
-        if (readFilter === 'unread' && b.read) return false;
+        if (completeFilters.size === 1) {
+          if (completeFilters.has('done') && !b.completed) return false;
+          if (completeFilters.has('ongoing') && b.completed) return false;
+        }
+        if (readFilters.size === 1) {
+          if (readFilters.has('read') && !b.read) return false;
+          if (readFilters.has('unread') && b.read) return false;
+        }
         return true;
       });
 
       // 絞り込み0件時のメッセージ用ラベル（例：「完結・既読の作品がありません。」）
       const activeFilterLabels = [];
-      if (completeFilter === 'done') activeFilterLabels.push('完結');
-      else if (completeFilter === 'ongoing') activeFilterLabels.push('未完結');
-      if (readFilter === 'read') activeFilterLabels.push('既読');
-      else if (readFilter === 'unread') activeFilterLabels.push('未読');
+      if (completeFilters.size === 1) { activeFilterLabels.push(completeFilters.has('done') ? '完結' : '未完結'); }
+      if (readFilters.size === 1) { activeFilterLabels.push(readFilters.has('read') ? '既読' : '未読'); }
       const emptyFilterMsg = activeFilterLabels.length ? `${activeFilterLabels.join('・')}の作品がありません。` : '作品がありません。';
 
-      // フィルターボタン定義（完結系＝テーマ色、未読/既読＝オレンジ。各軸はトグル、すべては全解除）
-      const ORANGE = '#f97316';
-      const filterButtons = [
-        { key: 'all', label: 'すべて', active: !completeFilter && !readFilter, color: THEME, onClick: () => { setCompleteFilter(null); setReadFilter(null); } },
-        { key: 'done', label: '完結', active: completeFilter === 'done', color: THEME, onClick: () => setCompleteFilter(f => f === 'done' ? null : 'done') },
-        { key: 'ongoing', label: '未完結', active: completeFilter === 'ongoing', color: THEME, onClick: () => setCompleteFilter(f => f === 'ongoing' ? null : 'ongoing') },
-        { key: 'unread', label: '未読', active: readFilter === 'unread', color: ORANGE, onClick: () => setReadFilter(f => f === 'unread' ? null : 'unread') },
-        { key: 'read', label: '既読', active: readFilter === 'read', color: ORANGE, onClick: () => setReadFilter(f => f === 'read' ? null : 'read') },
+      // フィルター定義（PC版と同じ丸チェックボックス方式）。「すべて」は全グループ未選択の状態。
+      const filterChecks = [
+        { key: 'all', label: 'すべて', checked: completeFilters.size === 0 && readFilters.size === 0, onChange: () => { setCompleteFilters(new Set()); setReadFilters(new Set()); } },
+        { key: 'done', label: '完結', checked: completeFilters.has('done'), onChange: () => toggleCompleteFilter('done') },
+        { key: 'ongoing', label: '未完結', checked: completeFilters.has('ongoing'), onChange: () => toggleCompleteFilter('ongoing') },
+        { key: 'unread', label: '未読', checked: readFilters.has('unread'), onChange: () => toggleReadFilter('unread') },
+        { key: 'read', label: '既読', checked: readFilters.has('read'), onChange: () => toggleReadFilter('read') },
       ];
 
       return (
         <div className="flex flex-col h-screen w-full bg-gray-50 overflow-hidden" style={{fontFamily: '-apple-system, "Helvetica Neue", Arial, sans-serif'}}>
           <div className="bg-white px-4 pb-3 border-b border-gray-100 sticky top-0 z-10 shrink-0" style={{ paddingTop: 'max(92px, calc(env(safe-area-inset-top, 0px) + 64px))' }}>
-            <div className="flex items-center gap-3">
-              <button onClick={onBack} className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-slate-700 active:opacity-60 shrink-0">
+            <div className="flex items-center gap-2">
+              <button onClick={onBack} className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-slate-700 active:opacity-60 shrink-0" aria-label="戻る">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7"/></svg>
               </button>
-              <span className="text-lg font-black text-slate-800 flex-1">本棚</span>
-              <button onClick={() => fileRef.current && fileRef.current.click()} disabled={busy} className="px-3 h-9 rounded-[14px] text-sm font-bold text-white active:opacity-60 disabled:opacity-50 shrink-0" style={{ backgroundColor: THEME }}>
+              <span className="text-lg font-black text-slate-800 shrink-0">本棚</span>
+              {/* 絞り込み（PC版と同じ丸チェックボックス群。ヘッダー右寄せ・折り返し可） */}
+              {books.length > 0 ? (
+                <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-3 gap-y-1" role="group" aria-label="絞り込み">
+                  {filterChecks.map(c => (
+                    <label key={c.key} className="flex items-center gap-1.5 whitespace-nowrap text-[13px] font-bold active:opacity-70" style={{ minHeight: 32, color: c.checked ? '#1e293b' : '#94a3b8', cursor: 'pointer' }}>
+                      <input type="checkbox" checked={c.checked} onChange={c.onChange} aria-label={c.label} className="sr-only" />
+                      <span aria-hidden className="flex items-center justify-center rounded-full shrink-0" style={{ width: 22, height: 22, border: `2px solid ${c.checked ? '#34a853' : '#cbd5e1'}`, backgroundColor: c.checked ? '#34a853' : 'transparent', color: '#fff' }}>
+                        {c.checked && (<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round"><path d="M5 13l4 4L19 7"/></svg>)}
+                      </span>
+                      <span>{c.label}</span>
+                    </label>
+                  ))}
+                </div>
+              ) : (<span className="flex-1" />)}
+              {/* 区切り線（絞り込みと「表紙を追加」を区別） */}
+              <div aria-hidden className="shrink-0" style={{ width: 1, height: 36, backgroundColor: '#e2e8f0' }} />
+              <button onClick={() => fileRef.current && fileRef.current.click()} disabled={busy} className="px-3 h-9 rounded-xl text-sm font-bold text-white active:opacity-60 disabled:opacity-50 shrink-0" style={{ backgroundColor: THEME }}>
                 {busy ? '保存中…' : '表紙を追加'}
               </button>
               {books.length > 0 && (
-                <button onClick={() => setEditMode(v => !v)} className="px-4 h-9 rounded-[14px] text-sm font-bold active:opacity-60 shrink-0" style={editMode ? {backgroundColor: THEME, color: '#fff'} : {backgroundColor: '#f1f5f9', color: '#475569'}}>
+                <button onClick={() => setEditMode(v => !v)} className="px-4 h-9 rounded-xl text-sm font-bold active:opacity-60 shrink-0" style={editMode ? {backgroundColor: THEME, color: '#fff'} : {backgroundColor: '#f1f5f9', color: '#475569'}}>
                   {editMode ? '完了' : '編集'}
                 </button>
               )}
             </div>
-            {books.length > 0 && (
-              <div className="flex gap-1.5 mt-3">
-                {filterButtons.map(b => (
-                  <button key={b.key} onClick={b.onClick}
-                    className="flex-1 h-9 rounded-[14px] text-[13px] font-bold whitespace-nowrap active:opacity-70 transition-colors"
-                    style={b.active ? { backgroundColor: b.color, color: '#fff' } : { backgroundColor: '#f1f5f9', color: '#475569' }}>
-                    {b.label}
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
 
           <div className="flex-1 overflow-y-auto no-bounce allow-scroll px-4 py-5" style={{paddingBottom: '40px'}}>
@@ -4198,7 +4207,7 @@
                 <div className="space-y-3">
                   {FAV_CATS.map(c => (
                     <button key={c.key} onClick={() => openCat(c.key)} className="w-full bg-white rounded-3xl px-5 py-4 flex items-center gap-4 shadow-sm active:bg-gray-50">
-                      <span className="w-11 h-11 rounded-[14px] flex items-center justify-center shrink-0" style={{ backgroundColor: '#e0f2fe', color: THEME }}>
+                      <span className="w-11 h-11 rounded-full flex items-center justify-center shrink-0" style={{ backgroundColor: THEME, color: '#ffffff' }}>
                         <FavCatIcon cat={c.key} className="w-6 h-6" />
                       </span>
                       <span className="flex-1 text-left text-base font-bold text-slate-800">{c.label}</span>

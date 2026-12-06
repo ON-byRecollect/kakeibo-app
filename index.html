@@ -891,12 +891,8 @@
         // ToDo はチェックボックス廃止（完了＝削除）。データが残る限り未消化として、実際の今日に繰り越して表示。
         // 日付未入力（t.date === ''）も '' < targetDateStr が成立するため、登録当日以降ずっと今日に表示され続ける。
         if (t.kind === 'todo' && t.date < targetDateStr && targetDateStr === realTodayStr) return true;
-        // 買い物：未実行（チェックリスト未完了）なら ToDo と同様に当日へ繰り越し表示
-        if (t.kind === 'shopping' && t.date < targetDateStr && targetDateStr === realTodayStr) {
-          const cl = Array.isArray(t.checklist) ? t.checklist : [];
-          const finished = cl.length > 0 && cl.every(c => c && c.checked);
-          if (!finished) return true;
-        }
+        // 買い物：PC版に合わせ、チェックリストの完了状態に関わらず、親項目を削除するまで当日へ繰り越し表示
+        if (t.kind === 'shopping' && t.date < targetDateStr && targetDateStr === realTodayStr) return true;
         return false;
       };
       // PC版に合わせ「当日分 → 繰り越し分」の順に並べてから安定ソートする。
@@ -1562,19 +1558,67 @@
       ];
     }
 
-    // 2026年 国民の祝日・休日（内閣府データ）
-    const HOLIDAYS_2026 = new Set([
-      '2026-01-01','2026-01-12','2026-02-11','2026-02-23',
-      '2026-03-20','2026-04-29','2026-05-03','2026-05-04',
-      '2026-05-05','2026-05-06','2026-07-20','2026-08-11',
-      '2026-09-21','2026-09-22','2026-09-23','2026-10-12',
-      '2026-11-03','2026-11-23'
+    // 日本の祝日（2026〜2027年分。振替休日・国民の休日を含む）。PC版と同一。
+    const JP_HOLIDAYS = new Set([
+      '2026-01-01','2026-01-12','2026-02-11','2026-02-23','2026-03-20',
+      '2026-04-29','2026-05-03','2026-05-04','2026-05-05','2026-05-06',
+      '2026-07-20','2026-08-11','2026-09-21','2026-09-22','2026-09-23',
+      '2026-10-12','2026-11-03','2026-11-23',
+      '2027-01-01','2027-01-11','2027-02-11','2027-02-23','2027-03-20',
+      '2027-04-29','2027-05-03','2027-05-04','2027-05-05',
+      '2027-07-19','2027-08-11','2027-09-20','2027-09-23',
+      '2027-10-11','2027-11-03','2027-11-23'
     ]);
+    // 2028年以降は祝日法から計算（固定日・ハッピーマンデー・春分/秋分の近似式・振替休日・国民の休日）。年ごとにキャッシュ。PC版と同一。
+    const computedHolidayYears = new Map();
+    function computeJpHolidays(year) {
+      const cached = computedHolidayYears.get(year);
+      if (cached) return cached;
+      const set = new Set();
+      const iso = (m, d) => `${year}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+      const dow = (m, d) => new Date(year, m - 1, d).getDay();
+      const nthMonday = (m, n) => { const firstDow = dow(m, 1); const firstMonday = 1 + ((8 - firstDow) % 7); return firstMonday + (n - 1) * 7; };
+      const fixed = [[1,1],[2,11],[2,23],[4,29],[5,3],[5,4],[5,5],[8,11],[11,3],[11,23]];
+      for (const fd of fixed) set.add(iso(fd[0], fd[1]));
+      set.add(iso(1, nthMonday(1, 2)));   // 成人の日
+      set.add(iso(7, nthMonday(7, 3)));   // 海の日
+      set.add(iso(9, nthMonday(9, 3)));   // 敬老の日
+      set.add(iso(10, nthMonday(10, 2))); // スポーツの日
+      const t = year - 1980;
+      const spring = Math.floor(20.8431 + 0.242194 * t) - Math.floor(t / 4);
+      const autumn = Math.floor(23.2488 + 0.242194 * t) - Math.floor(t / 4);
+      set.add(iso(3, spring));
+      set.add(iso(9, autumn));
+      // 振替休日
+      for (const key of [...set]) {
+        const parts = key.split('-').slice(1).map(Number);
+        const m = parts[0] || 1, d = parts[1] || 1;
+        if (dow(m, d) !== 0) continue;
+        let nm = m, nd = d + 1;
+        const lastDay = new Date(year, nm, 0).getDate();
+        if (nd > lastDay) { nm += 1; nd = 1; }
+        while (set.has(iso(nm, nd))) { nd += 1; if (nd > new Date(year, nm, 0).getDate()) { nm += 1; nd = 1; } }
+        set.add(iso(nm, nd));
+      }
+      // 国民の休日（祝日に挟まれた平日）
+      for (let m = 1; m <= 12; m++) {
+        const last = new Date(year, m, 0).getDate();
+        for (let d = 2; d < last; d++) {
+          if (set.has(iso(m, d)) || dow(m, d) === 0) continue;
+          if (set.has(iso(m, d - 1)) && set.has(iso(m, d + 1))) set.add(iso(m, d));
+        }
+      }
+      computedHolidayYears.set(year, set);
+      return set;
+    }
     function isHoliday(date) {
       const y = date.getFullYear();
       const m = String(date.getMonth()+1).padStart(2,'0');
       const d = String(date.getDate()).padStart(2,'0');
-      return HOLIDAYS_2026.has(`${y}-${m}-${d}`);
+      const key = `${y}-${m}-${d}`;
+      if (JP_HOLIDAYS.has(key)) return true;
+      if (y < 2028) return false;
+      return computeJpHolidays(y).has(key);
     }
     function getDayColor(date) {
       const dow = date.getDay();

@@ -1621,6 +1621,23 @@
       const [remark, setRemark] = useState(editDelivery?.remark || '');
       const [num, setNum] = useState(editDelivery?.num || '');
 
+      // 配送会社ごとの追跡サイトURL（旧スマホ版と完全に同一）。
+      // post/yamato/sagawa は URL 末尾に追跡番号を付与。amazon/yodobashi/trial/aeon は番号を持たないためトップページのみ。
+      const trackingUrls = {
+        post: "https://trackings.post.japanpost.jp/services/srv/search/direct?reqCodeNo1=",
+        yamato: "https://member.kms.kuronekoyamato.co.jp/parcel/detail?pno=",
+        sagawa: "https://k2k.sagawa-exp.co.jp/p/web/okurijosearch.do?okurijoNo=",
+        amazon: "https://www.amazon.co.jp/gp/your-account/order-history",
+        yodobashi: "https://www.yodobashi.com/",
+        trial: "https://www.trial-net.co.jp/",
+        aeon: "https://www.aeon.com/"
+      };
+      const buildTrackingUrl = () => {
+        const base = trackingUrls[carrier] || '';
+        if (!base) return '';
+        return ['amazon', 'yodobashi', 'trial', 'aeon'].includes(carrier) ? base : `${base}${num}`;
+      };
+
       const getTimeOptions = (c) => {
         if (c === 'trial') return timeOptionSets.trial;
         if (c === 'aeon') return timeOptionSets.aeon;
@@ -1684,12 +1701,17 @@
                 <option value="trial">トライアル</option>
                 <option value="aeon">イオン</option>
               </select>
-              {/* ③ 追跡番号 */}
-              <input type="text" inputMode="numeric" value={num} onChange={(e) => {
-                // 半角・全角ハイフン、長音記号、マイナス記号を空文字に置換（自動削除）
-                const sanitizedValue = e.target.value.replace(/[-－ー−]/g, '');
-                setNum(sanitizedValue);
-              }} placeholder="追跡番号" className="w-full box-border bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-base font-bold text-slate-800 outline-none" />
+              {/* ③ 追跡番号（右の検索ボタンで配送会社の追跡サイトを開く／URLは旧スマホ版と同一） */}
+              <div className="flex gap-2 items-stretch">
+                <input type="text" inputMode="numeric" value={num} onChange={(e) => {
+                  // 半角・全角ハイフン、長音記号、マイナス記号を空文字に置換（自動削除）
+                  const sanitizedValue = e.target.value.replace(/[-－ー−]/g, '');
+                  setNum(sanitizedValue);
+                }} placeholder="追跡番号" className="flex-1 min-w-0 box-border bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-base font-bold text-slate-800 outline-none" />
+                <a href={buildTrackingUrl() || undefined} target="_blank" rel="noopener noreferrer" aria-label="追跡サイトで検索" title="追跡サイトで検索" onClick={(e) => { if (!buildTrackingUrl()) e.preventDefault(); }} className="shrink-0 flex items-center justify-center text-white rounded-xl px-4 active:opacity-80" style={{ minWidth: 56, backgroundColor: '#009be5' }}>
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2.4} viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" strokeLinecap="round" strokeLinejoin="round" /><path d="M21 21l-4.3-4.3" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                </a>
+              </div>
               {/* ④ 時間指定 */}
               <select value={timeSlot} onChange={e => setTimeSlot(e.target.value)} className="w-full box-border bg-slate-50 border border-slate-200 p-3.5 rounded-xl text-base font-bold text-slate-800 outline-none">
                 {getTimeOptions(carrier).map(opt => <option key={opt} value={opt}>{opt}</option>)}

@@ -3827,7 +3827,7 @@
                 <div className="grid grid-cols-3 gap-3">
                 {shownBooks.map((book) => (
                   <div key={book.id} role="button"
-                    className="relative aspect-[7/10] overflow-hidden bg-white active:opacity-80"
+                    className="relative aspect-[7/10] overflow-hidden rounded-xl bg-white active:opacity-80"
                     style={{ boxShadow: book.read ? '0 0 0 3px #f97316, 0 1px 3px rgba(0,0,0,0.12)' : '0 0 0 3px #cbd5e1, 0 1px 3px rgba(0,0,0,0.12)' }}
                     onClick={() => { if (!editMode) onOpenBook(book.id); }}>
                     {book.cover ? (
@@ -3979,7 +3979,7 @@
             ) : (
               <div className="grid grid-cols-2 gap-3">
                 {details.map((d, i) => (
-                  <div key={d.id} role="button" className="relative aspect-square overflow-hidden bg-slate-200 shadow-sm active:opacity-80"
+                  <div key={d.id} role="button" className="relative aspect-square overflow-hidden rounded-xl bg-slate-200 shadow-sm active:opacity-80"
                     onClick={() => { if (!editMode) setViewerIdx(i); }}>
                     <img src={d.img} alt="" className="w-full h-full object-cover" />
                     {editMode && (
@@ -4208,6 +4208,9 @@
         return (
           <div className="flex flex-col h-screen w-full bg-gray-50 overflow-hidden" style={{fontFamily: '-apple-system, "Helvetica Neue", Arial, sans-serif'}}>
             <div className="bg-white px-4 pb-4 border-b border-gray-100 flex items-center gap-3 sticky top-0 z-10 shrink-0" style={{ paddingTop: 'max(92px, calc(env(safe-area-inset-top, 0px) + 64px))' }}>
+              <button onClick={onBack} className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-slate-700 active:opacity-60 shrink-0" aria-label="戻る">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7"/></svg>
+              </button>
               <span className="text-lg font-black text-slate-800 flex-1">お気に入り</span>
             </div>
             <div className="flex-1 overflow-y-auto no-bounce allow-scroll px-4 py-5" style={{paddingBottom: '40px'}}>
@@ -4216,7 +4219,7 @@
               ) : (
                 <div className="space-y-3">
                   {FAV_CATS.map(c => (
-                    <button key={c.key} onClick={() => openCat(c.key)} className="w-full bg-white rounded-3xl px-5 py-4 flex items-center gap-4 shadow-sm active:bg-gray-50">
+                    <button key={c.key} onClick={() => openCat(c.key)} className="w-full rounded-3xl px-5 py-4 flex items-center gap-4 shadow-sm active:opacity-70" style={{ backgroundColor: '#f1f5f9' }}>
                       <span className="w-11 h-11 rounded-full flex items-center justify-center shrink-0" style={{ backgroundColor: THEME, color: '#ffffff' }}>
                         <FavCatIcon cat={c.key} className="w-6 h-6" />
                       </span>
@@ -4273,7 +4276,7 @@
                 {items.map((it, i) => {
                   const isSel = editMode && selected.includes(it.id);
                   return (
-                  <div key={it.id} role="button" className="relative aspect-square overflow-hidden bg-slate-200 shadow-sm active:opacity-80"
+                  <div key={it.id} role="button" className="relative aspect-square overflow-hidden rounded-xl bg-slate-200 shadow-sm active:opacity-80"
                     style={isSel ? { outline: `3px solid ${THEME}`, outlineOffset: '-3px' } : undefined}
                     onClick={() => { if (editMode) toggleSelect(it.id); else if (it.img) setViewerIdx(i); }}>
                     {it.img ? (

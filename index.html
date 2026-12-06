@@ -1053,6 +1053,21 @@
       // その日に出現する天気種別（出現順）＝バナーのイラスト表示用
       const wxKindsToday = weather ? Array.from(new Set((weather.codes || []).map(wxKind))) : [];
       const nowHourFrac = (() => { const n = nowJST(); return n.getHours() + n.getMinutes() / 60; })();
+      // 左カードの高さを右カラム（口座＋食費＋本棚ボタン）の高さに固定する。
+      // これで左カードは必ず右ボタンの底辺で終わり、その内側だけがスクロールする（flexの高さ連鎖が端末で効かない問題の確実な回避）。
+      const rightColRef = useRef(null);
+      const [leftCardH, setLeftCardH] = useState(null);
+      React.useLayoutEffect(() => {
+        const rc = rightColRef.current;
+        if (!rc) return;
+        const measure = () => { if (rightColRef.current) setLeftCardH(rightColRef.current.offsetHeight); };
+        measure();
+        let ro = null;
+        if (window.ResizeObserver) { ro = new ResizeObserver(measure); ro.observe(rc); }
+        window.addEventListener('resize', measure);
+        window.addEventListener('orientationchange', measure);
+        return () => { if (ro) ro.disconnect(); window.removeEventListener('resize', measure); window.removeEventListener('orientationchange', measure); };
+      }, []);
       // ゴミ色（g.bg の tailwind クラス bg-[#xxxxxx] から hex を取り出す）
       const garbHex = (g) => { const m = ((g && g.bg) || '').match(/#[0-9a-fA-F]{6}/); return m ? m[0] : '#64748b'; };
       // 天気イラスト（PC版と同系のSVG・20px）
@@ -1067,7 +1082,7 @@
       };
 
       return (
-        <div className="flex flex-col w-full min-h-full pb-[120px]" style={{backgroundColor: '#f5f5f7', fontFamily: '-apple-system, "Helvetica Neue", Arial, sans-serif'}}>
+        <div className="flex flex-col w-full h-full overflow-hidden" style={{backgroundColor: '#f5f5f7', fontFamily: '-apple-system, "Helvetica Neue", Arial, sans-serif'}}>
 
           {/* ── バナー（ゴミ｜日付｜時刻／下段に天気バー） ── */}
           <div className="px-4 pb-2 shrink-0" style={{paddingTop: 'max(92px, calc(env(safe-area-inset-top, 0px) + 64px))'}}>
@@ -1159,8 +1174,8 @@
           {/* ── 2カラム（左: 固定支出＋予定/買い物/配達タイムライン＋ToDo ／ 右: 口座＋食費＋本棚/お気に入り） ── */}
           <div className="px-4 pb-2 flex items-start gap-2.5">
             {/* 左カラム */}
-            <div className="min-w-0 min-h-0 flex flex-col" style={{ flex: '1 1 66%' }}>
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-3 py-3 flex-1 min-h-0 overflow-y-auto no-bounce allow-scroll" style={{ WebkitOverflowScrolling: 'touch' }}>
+            <div className="min-w-0" style={{ flex: '1 1 66%' }}>
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-3 py-3 overflow-y-auto no-bounce allow-scroll" style={{ height: leftCardH ? leftCardH + 'px' : undefined, WebkitOverflowScrolling: 'touch' }}>
                 {/* 今日の固定支出（アイコン｜名称｜¥金額。タップで支払い済み） */}
                 {todayExpenses.length > 0 && (
                   <div className="space-y-1.5">
@@ -1263,7 +1278,7 @@
             </div>
 
             {/* 右カラム */}
-            <div className="shrink-0 min-h-0 flex flex-col overflow-y-auto no-bounce allow-scroll" style={{ flex: '0 0 34%', width: '34%', WebkitOverflowScrolling: 'touch' }}>
+            <div ref={rightColRef} className="shrink-0" style={{ flex: '0 0 34%', width: '34%' }}>
               {/* 口座残高 */}
               <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-2.5 py-3 mb-2.5 shrink-0">
                 <div className="font-black text-slate-500 mb-1.5" style={{ fontSize: 11 }}>口座</div>
@@ -1292,8 +1307,8 @@
               </div>
               {/* 今日の食費ボタン（黄）→ 入力ポップアップ */}
               <button onClick={onOpenFood} className="w-full text-white font-black active:opacity-70 mb-2.5 shrink-0" style={{ fontSize: 12.5, padding: 11, borderRadius: 10, backgroundColor: '#eab308' }}>今日の食費</button>
-              {/* 本棚・お気に入り（右カラム最下部に寄せ、左カード底辺と揃える） */}
-              <div className="flex gap-1.5 mt-auto shrink-0">
+              {/* 本棚・お気に入り（右カラム末尾。左カードはこの底辺に高さを合わせる） */}
+              <div className="flex gap-1.5">
                 <button onClick={onOpenBookshelf} className="flex-1 flex items-center justify-center active:opacity-70" style={{ minHeight: 38, borderRadius: 10, backgroundColor: '#f97316' }} aria-label="本棚を開く">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="#fff" stroke="#fff" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z" /><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z" /></svg>
                 </button>

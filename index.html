@@ -4392,7 +4392,6 @@
 
       const [displayDate, setDisplayDate] = useState(() => {
         const now = nowJST();
-        if (now.getHours() >= 23) now.setDate(now.getDate() + 1);
         now.setHours(0,0,0,0);
         return now;
       });
@@ -4429,7 +4428,6 @@
 
       const resetToToday = () => {
         const now = nowJST();
-        if (now.getHours() >= 23) now.setDate(now.getDate() + 1);
         now.setHours(0,0,0,0);
         setDisplayDate(now);
         // スケジュール画面の前後移動カウンタもリセット（表示上のリセット）

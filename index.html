@@ -741,6 +741,8 @@
       const [completedDeliveries, setCompletedDeliveries] = useLocalStorage('completed_deliveries_v1', []);
       const [completedAnimes, setCompletedAnimes] = useLocalStorage('completed_animes_v1', []);
       const [completedExpenses, setCompletedExpenses] = useLocalStorage('completed_expenses_v1', []);
+      // 複合カードの表示切替（すべて／予定・買い物／固定支出・荷物／Todo）。最後の表示を端末に保持。
+      const [schedTab, setSchedTab] = useLocalStorage('home_sched_tab_v1', 'plan');
 
       // Supabase から取得したデータ
       const deliveries = scheduleData?.deliveries || [];
@@ -889,8 +891,9 @@
       const priorityRank = { A: 0, B: 1, C: 2, W: 3 };
       // 繰り越し判定：ToDo・買い物・予定は、削除するまで未消化として「実際の今日」へ繰り越して表示し続ける。
       const isCarriedOver = t => {
-        // ToDo・買い物・予定とも、削除（○）するまで当日へ繰り越し。日付未入力（t.date === ''）も '' < targetDateStr が成立するため登録当日以降ずっと表示。
-        if ((t.kind === 'todo' || t.kind === 'shopping' || t.kind === 'plan') && t.date < targetDateStr && targetDateStr === realTodayStr) return true;
+        // 【v7】繰り越しは ToDo・買い物・荷物 のみ。予定(plan)は繰り越さない（日付変更で自動削除）。
+        // 日付未入力（t.date === ''）も '' < targetDateStr が成立するため登録当日以降ずっと表示。
+        if ((t.kind === 'todo' || t.kind === 'shopping') && t.date < targetDateStr && targetDateStr === realTodayStr) return true;
         return false;
       };
       // PC版に合わせ「当日分 → 繰り越し分」の順に並べてから安定ソートする。
@@ -927,12 +930,29 @@
       const deleteTodo = (id) => {
         updateScheduleField('todos', (scheduleData?.todos || []).filter(t => t.id !== id));
       };
-      // 買い物チェックリストの項目チェックをホーム画面から切り替える（Supabaseに保存＝共有）
+      // 【v7】予定(plan)は繰り越さない：日付が変わったら過去日付の予定を自動削除（Claude側で統一）。
+      useEffect(() => {
+        const rt = getYYYYMMDD(nowJST());
+        const list = scheduleData?.todos || [];
+        const keep = list.filter(t => !(t.kind === 'plan' && t.date && t.date < rt));
+        if (keep.length !== list.length) updateScheduleField('todos', keep);
+      }, [scheduleData?.todos]);
+      // 【v7】配達完了の荷物は当日中のみ表示：日付が変わったら削除（未配達は繰り越し）。Claude側で統一。
+      useEffect(() => {
+        const rt = getYYYYMMDD(nowJST());
+        const list = scheduleData?.deliveries || [];
+        const keep = list.filter(d => !(d.status === '配達完了' && d.deliveryDateRaw && d.deliveryDateRaw < rt));
+        if (keep.length !== list.length) updateScheduleField('deliveries', keep);
+      }, [scheduleData?.deliveries]);
+      // 買い物チェックリストの項目チェックをホーム画面から切り替える（Supabaseに保存＝共有）。
+      // 【v7】買い物は親の○を廃止。小チェックをタップ＝消し線（チェック）。すべて埋まったら親ごと自動削除。
       const toggleChecklistItem = (id, idx) => {
-        const next = (scheduleData?.todos || []).map(t => {
-          if (t.id !== id) return t;
+        let removed = false;
+        const next = (scheduleData?.todos || []).flatMap(t => {
+          if (t.id !== id) return [t];
           const cl = (t.checklist || []).map((c, i) => i === idx ? { ...c, checked: !c.checked } : c);
-          return { ...t, checklist: cl };
+          if (t.kind === 'shopping' && cl.length > 0 && cl.every(c => c.checked)) { removed = true; return []; }
+          return [{ ...t, checklist: cl }];
         });
         updateScheduleField('todos', next);
       };
@@ -1081,6 +1101,103 @@
         return (<svg width="20" height="20" viewBox="0 0 24 24"><path fill="#94a3b8" d="M7 18.5a4.5 4.5 0 0 1-.4-8.98 6 6 0 0 1 11.6 1.3A3.8 3.8 0 0 1 17.5 18.5Z"/></svg>);
       };
 
+      // ===== 複合カード（タイムライン）描画 =====
+      const fmtHM = (s) => (s || '').replace(/(^|〜)0(\d:)/g, '$1$2');
+      const orderTL = (arr) => { const tm = s => { if (!s || s === '指定なし') return -1; const m = (s || '').match(/(\d+):(\d+)/); return m ? (+m[1]) * 60 + (+m[2]) : -1; }; return [...arr].sort((a, b) => tm(a.time) - tm(b.time)); };
+      const planShopItems = todaysTodos.filter(t => t.kind === 'plan' || t.kind === 'shopping').map(t => ({
+        key: 't' + t.id, kind: t.kind, item: t,
+        time: fmtHM((t.start || t.end) ? `${t.start || ''}${t.end ? '〜' + t.end : ''}` : ''),
+        title: t.text, place: t.place, checklist: t.kind === 'shopping' ? (t.checklist || []) : null,
+      }));
+      const todoItems = todaysTodos.filter(t => t.kind === 'todo');
+      const delivItems = todaysDeliveries.map(d => ({
+        key: 'd' + d.id, kind: 'delivery', deliv: d,
+        time: (d.timeSlot && d.timeSlot !== '指定なし') ? fmtHM(d.timeSlot) : '指定なし',
+        title: d.remark || '荷物', status: d.status || 'お届け予定', statusAt: d.statusAt || '',
+      }));
+      // タイムライン1件を描画（点は名称に中央揃え・○なし。場所/補足/小チェックは下段）
+      const renderTL = (items) => {
+        const arr = orderTL(items);
+        return arr.map((it, i) => {
+          const first = i === 0, last = i === arr.length - 1, isDeliv = it.kind === 'delivery';
+          const dot = isDeliv ? '#f59e0b' : '#009be5';
+          const openEdit = () => { if (isDeliv) { setEditDelivery(it.deliv); setShowDeliveryModal(true); } else { setEditingTodo(it.item); } };
+          const below = [];
+          if (it.place) below.push(<div key="p" className="font-bold leading-snug truncate" style={{ fontSize: 13, color: '#0284c7' }} onClick={openEdit}>{it.place}</div>);
+          if (isDeliv && it.statusAt) below.push(<div key="s" className="text-slate-400 font-bold tabular-nums" style={{ fontSize: 12 }} onClick={openEdit}>（{fmtHM(it.statusAt)} 時点）</div>);
+          if (it.checklist && it.checklist.length) it.checklist.forEach((c, ci) => below.push(
+            <div key={'c' + ci} onClick={() => toggleChecklistItem(it.item.id, ci)} className="flex items-center gap-2 cursor-pointer active:opacity-70" style={{ marginTop: 6 }}>
+              <span className="shrink-0 rounded-full" style={{ width: 18, height: 18, border: '2px solid #94a3b8', boxSizing: 'border-box' }} />
+              <span className="font-bold" style={{ fontSize: 13, color: c.checked ? '#94a3b8' : '#0f172a', textDecoration: c.checked ? 'line-through' : 'none' }}>{c.text}</span>
+            </div>));
+          const hasBelow = below.length > 0;
+          const gutter = (it.time || '').split('〜').map((s, j) => j ? '〜' + s : s);
+          return (
+            <React.Fragment key={it.key}>
+              <div className="flex" style={{ gap: 7 }}>
+                <span className="shrink-0 flex flex-col items-end justify-center text-right font-bold text-slate-500 tabular-nums" style={{ width: 56, fontSize: 12.5, lineHeight: 1.25 }}>{gutter.map((g, gi) => <span key={gi}>{g}</span>)}</span>
+                <span className="shrink-0 flex flex-col items-center" style={{ width: 16 }}>
+                  <span style={{ width: 1, background: '#e2e8f0', flex: 1, minHeight: 5, visibility: first ? 'hidden' : 'visible' }} />
+                  <span className="rounded-full shrink-0" style={{ width: 11, height: 11, margin: '1px 0', backgroundColor: dot }} />
+                  <span style={{ width: 1, background: '#e2e8f0', flex: 1, minHeight: 5, visibility: (last && !hasBelow) ? 'hidden' : 'visible' }} />
+                </span>
+                <div className="flex-1 min-w-0 flex flex-col justify-center cursor-pointer active:opacity-70" style={{ padding: '7px 0' }} onClick={openEdit}>
+                  <div className="flex items-center flex-wrap" style={{ gap: 2 }}>
+                    <span className="font-bold text-slate-900" style={{ fontSize: 14.5, lineHeight: 1.35 }}>{it.title}</span>
+                    {isDeliv && <span className="inline-flex items-center font-extrabold" style={{ fontSize: 11, color: '#c2410c', background: '#ffedd5', borderRadius: 999, padding: '1px 9px', marginLeft: 6 }}>{it.status}</span>}
+                  </div>
+                </div>
+              </div>
+              {hasBelow && (
+                <div className="flex" style={{ gap: 7 }}>
+                  <span className="shrink-0" style={{ width: 56 }} />
+                  <span className="shrink-0 flex flex-col items-center" style={{ width: 16 }}>
+                    <span style={{ width: 1, background: '#e2e8f0', flex: 1, visibility: last ? 'hidden' : 'visible' }} />
+                  </span>
+                  <div className="flex-1 min-w-0" style={{ marginTop: -5, paddingBottom: 9 }}>{below}</div>
+                </div>
+              )}
+            </React.Fragment>
+          );
+        });
+      };
+      // 固定支出の行（タップ＝支払い済み→即時非表示。アイコン・行どちらでも反応）
+      const renderFixed = () => todayExpenses.filter(e => !completedExpenses.includes(e.id)).map(e => {
+        const acc = e.accountLabel;
+        const bg = ({ '予': '#000000', '松': '#4285f4', '新': '#fbbc04', 'か': '#ff6d01', 'Ⅲ': '#f3f3f3', 'P': '#ea4335', 'IC': '#34a853', '現': '#999999', 'ac': '#c62828' })[acc] || '#8cd2e6';
+        const txt = acc === 'Ⅲ' ? '#333333' : '#ffffff';
+        return (
+          <div key={e.id} onClick={() => { setCompletedExpenses(prev => prev.includes(e.id) ? prev : [...prev, e.id]); e.type === 'utility' ? toggleUtilityPaid(e.category, displayYM) : toggleFixedPaid(e.id, displayYM); }} className="flex items-center gap-2.5 cursor-pointer active:opacity-60" style={{ padding: '5px 0' }}>
+            {acc && <span className={`shrink-0 flex items-center justify-center font-black ${acc === 'Ⅲ' ? 'border border-slate-900' : ''}`} style={{ width: 24, height: 24, borderRadius: 8, fontSize: 11, backgroundColor: bg, color: txt }}>{acc}</span>}
+            <span className="flex-1 min-w-0 truncate text-left font-bold text-slate-800" style={{ fontSize: 14 }}>{e.name || e.category}</span>
+            <span className="shrink-0 font-bold text-slate-800 tabular-nums" style={{ fontSize: 14 }}>¥{e.amount.toLocaleString()}</span>
+          </div>
+        );
+      });
+      const renderTodo = () => todoItems.map(t => {
+        const ps = PRIORITY_STYLE[t.priority] || PRIORITY_STYLE.C;
+        return (
+          <div key={t.id} className="flex items-center gap-2.5 px-3 py-2.5" style={{ backgroundColor: ps.bg, borderRadius: 12, marginBottom: 8 }}>
+            <span onClick={() => deleteTodo(t.id)} className="shrink-0 rounded-full border-2 border-slate-400 cursor-pointer active:opacity-60" style={{ width: 20, height: 20, boxSizing: 'border-box' }} aria-label="削除" />
+            <span onClick={() => setEditingTodo(t)} className="flex-1 min-w-0 font-bold text-slate-900 cursor-pointer active:opacity-70" style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.text}</span>
+          </div>
+        );
+      });
+      const secLbl = (t) => <div className="font-black text-slate-500" style={{ fontSize: 12.5, margin: '2px 2px 9px' }}>{t}</div>;
+      const hr = () => <div style={{ height: 1, background: '#e2e8f0', margin: '13px 0' }} />;
+      const addBtn = (
+        <button onClick={() => setShowTodoModal(true)} className="w-full flex items-center justify-center gap-1 py-3 text-slate-400 font-bold active:opacity-60" style={{ fontSize: 14 }}>
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" /></svg>追加
+        </button>
+      );
+      const QUICK = [
+        { k: 'book', label: '本棚', on: onOpenBookshelf, svg: <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z" /><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z" /></svg> },
+        { k: 'star', label: 'お気に入り', on: onOpenWishlist, svg: <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg> },
+        { k: 'wallet', label: '家計簿', on: onOpenKakeibo, svg: <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 012-2h12.5A1.5 1.5 0 0119 6.5V7" /><path d="M3 7v10a2 2 0 002 2h14a1 1 0 001-1v-9a1 1 0 00-1-1H5" /><circle cx="16.5" cy="12.5" r="1.3" fill="#fff" stroke="none" /></svg> },
+        { k: 'food', label: '今日の食費', on: onOpenFood, svg: <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M6 3v7a2 2 0 002 2v9M8.5 3v4M10.5 3v4M17 3c-1.4.4-2.3 2.3-2.3 4.7s.9 3.9 2.3 4.3V3zM17 12.5V21" /></svg> },
+      ];
+      const SCHED_TABS = [['all', 'すべて'], ['plan', '予定/買い物'], ['fixdeliv', '固定支出/荷物'], ['todo', 'Todo']];
+
       return (
         <div className="flex flex-col w-full h-full overflow-hidden" style={{backgroundColor: '#f5f5f7', fontFamily: '-apple-system, "Helvetica Neue", Arial, sans-serif'}}>
 
@@ -1173,160 +1290,41 @@
             </div>
           )}
 
-          {/* ── 2カラム（左: 固定支出＋予定/買い物/配達タイムライン＋ToDo ／ 右: 口座＋食費＋本棚/お気に入り） ── */}
-          <div className="px-4 pb-2 flex items-start gap-2.5">
-            {/* 左カラム */}
-            <div className="min-w-0" style={{ flex: '1 1 66%' }}>
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-3 py-3 overflow-y-auto no-bounce allow-scroll" style={{ height: leftCardH ? leftCardH + 'px' : undefined, WebkitOverflowScrolling: 'touch' }}>
-                {/* 今日の固定支出（アイコン｜名称｜¥金額。タップで支払い済み） */}
-                {todayExpenses.length > 0 && (
-                  <div className="space-y-1.5">
-                    {todayExpenses.map(e => {
-                      const acc = e.accountLabel;
-                      const bg = ({ '予': '#000000', '松': '#4285f4', '新': '#fbbc04', 'か': '#ff6d01', 'Ⅲ': '#f3f3f3', 'P': '#ea4335', 'IC': '#34a853', '現': '#999999', 'ac': '#c62828' })[acc] || '#8cd2e6';
-                      const txt = acc === 'Ⅲ' ? '#333333' : '#ffffff';
-                      const isC = completedExpenses.includes(e.id);
-                      return (
-                        <div key={e.id} onClick={() => { e.type === 'utility' ? toggleUtilityPaid(e.category, displayYM) : toggleFixedPaid(e.id, displayYM); }} className={`flex items-center gap-2 cursor-pointer active:opacity-60 ${isC ? 'opacity-40' : ''}`}>
-                          {acc && <span className={`shrink-0 flex items-center justify-center font-black ${acc === 'Ⅲ' ? 'border border-slate-900' : ''}`} style={{ width: 22, height: 22, borderRadius: 7, fontSize: 10, backgroundColor: bg, color: txt }}>{acc}</span>}
-                          <span className="flex-1 min-w-0 truncate text-left font-bold text-slate-800" style={{ fontSize: 11.5, textDecoration: isC ? 'line-through' : 'none' }}>{e.name || e.category}</span>
-                          <span className="shrink-0 font-bold text-slate-800 tabular-nums" style={{ fontSize: 11.5 }}>¥{e.amount.toLocaleString()}</span>
-                        </div>
-                      );
-                    })}
-                    <div className="border-t border-slate-200 mt-2.5" />
-                  </div>
-                )}
-
-                {/* 予定（予定・買い物・配達をタイムライン統合。○＝削除） */}
-                {(() => {
-                  // 時刻の書式：午前の先頭ゼロを除去（09:12→9:12）。時刻はガター（左列）に表示し、開始＋終了を併記。
-                  const fmtHM = (s) => (s || '').replace(/(^|〜)0(\d:)/g, '$1$2');
-                  const planRows = todaysTodos.filter(t => t.kind !== 'todo').map(t => ({
-                    key: 't' + t.id, kind: t.kind, item: t,
-                    min: t.start ? (parseInt(t.start.split(':')[0]) * 60 + parseInt(t.start.split(':')[1] || '0')) : null,
-                    gutter: fmtHM((t.start || t.end) ? `${t.start || ''}${t.end ? '〜' + t.end : ''}` : ''),
-                    sub: '',
-                    title: t.text, place: t.place, dot: '#009BE5',
-                  }));
-                  const delivRows = todaysDeliveries.map(d => {
-                    const ts = (d.timeSlot && d.timeSlot !== '指定なし') ? d.timeSlot : '';
-                    let gutter = '', sub = '';
-                    if (ts) {
-                      const m = ts.match(/^(.*?)（(.*)）\s*$/); // 「配達中（09:12時点）」形式
-                      if (m && /時点/.test(ts)) { gutter = m[1]; sub = fmtHM(m[2]); } // ガター=状態のみ、字幕=「9:12時点」
-                      else { gutter = fmtHM(ts); } // 通常の時間帯（例 16:00〜18:00）はガターに
-                    }
-                    return { key: 'd' + d.id, kind: 'delivery', deliv: d, min: null, gutter, sub, title: d.remark || '荷物', place: '', dot: '#f97316' };
-                  });
-                  const allday = [...planRows, ...delivRows].filter(r => r.min == null);
-                  const timed = [...planRows, ...delivRows].filter(r => r.min != null).sort((a, b) => a.min - b.min);
-                  const rows = [...allday, ...timed];
-                  if (rows.length === 0) return null;
-                  return (
-                    <div className="mt-2.5">
-                      {rows.map((r, idx) => {
-                        const cl = (r.item && r.item.kind === 'shopping' && Array.isArray(r.item.checklist)) ? r.item.checklist : [];
-                        // 時刻が2行（開始〜終了）になる行はドットを中央（中間）へ。縦線は上側セグメントで連続させる。
-                        const dotTop = (r.gutter && r.gutter.includes('〜')) ? 9 : 4;
-                        return (
-                          <div key={r.key} className="flex gap-1.5">
-                            <span className="shrink-0 text-right pt-0.5 font-bold text-slate-500 tabular-nums leading-tight" style={{ width: 40, fontSize: 10 }}>{r.gutter}</span>
-                            <span className="shrink-0 flex flex-col items-center" style={{ width: 14 }}>
-                              {idx > 0 && <span style={{ width: 1, background: '#e2e8f0', height: dotTop }} />}
-                              <span className="rounded-full shrink-0" style={{ width: 10, height: 10, marginTop: idx > 0 ? 0 : dotTop, backgroundColor: r.dot }} />
-                              {idx < rows.length - 1 && <span className="flex-1" style={{ width: 1, background: '#e2e8f0', marginTop: 2, minHeight: 6 }} />}
-                            </span>
-                            <div className="flex-1 min-w-0 pb-3">
-                              <div className="flex items-start gap-2">
-                                <span onClick={() => { r.kind === 'delivery' ? deleteDelivery(r.deliv.id) : deleteTodo(r.item.id); }} className="shrink-0 rounded-full border-2 border-slate-400 cursor-pointer active:opacity-60" style={{ width: 18, height: 18, marginTop: 1, boxSizing: 'border-box' }} aria-label="削除" />
-                                <div onClick={() => { r.kind === 'delivery' ? (setEditDelivery(r.deliv), setShowDeliveryModal(true)) : setEditingTodo(r.item); }} className="flex-1 min-w-0 cursor-pointer active:opacity-70">
-                                  <div className="font-bold text-slate-900 leading-snug" style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.title}</div>
-                                  {r.place && <div className="font-bold leading-snug truncate" style={{ fontSize: 11, color: '#0284c7' }}>{r.place}</div>}
-                                  {r.sub && <div className="text-slate-500 tabular-nums" style={{ fontSize: 10 }}>{r.sub}</div>}
-                                </div>
-                              </div>
-                              {cl.length > 0 && (
-                                <ul className="mt-2" style={{ paddingLeft: 20 }}>
-                                  {cl.map((c, i) => (
-                                    <li key={i} onClick={() => toggleChecklistItem(r.item.id, i)} className="flex items-center gap-2 cursor-pointer active:opacity-70 mb-1">
-                                      <span className="shrink-0 flex items-center justify-center" style={{ width: 16, height: 16, borderRadius: 4, border: c.checked ? 'none' : '2px solid #e2e8f0', backgroundColor: c.checked ? '#009be5' : 'transparent', color: '#fff', boxSizing: 'border-box' }}>
-                                        {c.checked && <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round"><path d="M5 13l4 4L19 7" /></svg>}
-                                      </span>
-                                      <span className="font-bold" style={{ fontSize: 11, color: c.checked ? '#94a3b8' : '#0f172a' }}>{c.text}</span>
-                                    </li>
-                                  ))}
-                                </ul>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  );
-                })()}
-
-                {/* ToDo（優先度色ピル・○で削除） */}
-                {todaysTodos.filter(t => t.kind === 'todo').length > 0 && (
-                  <div className="mt-1 pt-3 border-t border-slate-200 space-y-1.5">
-                    {todaysTodos.filter(t => t.kind === 'todo').map(t => {
-                      const ps = PRIORITY_STYLE[t.priority] || PRIORITY_STYLE.C;
-                      return (
-                        <div key={t.id} className="flex items-center gap-2 px-2.5 py-2" style={{ backgroundColor: ps.bg, borderRadius: 10 }}>
-                          <span onClick={() => deleteTodo(t.id)} className="shrink-0 rounded-full border-2 border-slate-400 cursor-pointer active:opacity-60" style={{ width: 18, height: 18, boxSizing: 'border-box' }} aria-label="削除" />
-                          <span onClick={() => setEditingTodo(t)} className="flex-1 min-w-0 font-bold text-slate-900 cursor-pointer active:opacity-70" style={{ fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.text}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {/* ＋ 追加 */}
-                <button onClick={() => setShowTodoModal(true)} className="w-full flex items-center justify-center gap-1 py-2.5 mt-1 text-slate-400 font-bold active:opacity-60" style={{ fontSize: 12 }}>
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" /></svg>
-                  追加
+          {/* ── クイックバー（本棚・お気に入り・家計簿・今日の食費） ── */}
+          <div className="px-4 shrink-0">
+            <div className="flex items-center justify-around" style={{ background: 'linear-gradient(135deg,#009be5,#0183c2)', borderRadius: 18, padding: '14px 10px', boxShadow: '0 6px 16px rgba(0,155,229,.28)' }}>
+              {QUICK.map(q => (
+                <button key={q.k} onClick={q.on} className="flex-1 flex flex-col items-center gap-1.5 active:opacity-70" aria-label={q.label}>
+                  {q.svg}
+                  <span className="font-extrabold" style={{ fontSize: 12, color: '#eaf6fd' }}>{q.label}</span>
                 </button>
-              </div>
+              ))}
             </div>
+          </div>
 
-            {/* 右カラム */}
-            <div ref={rightColRef} className="shrink-0" style={{ flex: '0 0 34%', width: '34%' }}>
-              {/* 口座残高 */}
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-2.5 py-3 mb-2.5 shrink-0">
-                <div className="font-black text-slate-500 mb-1.5" style={{ fontSize: 11 }}>口座</div>
-                <div className="mb-2">
-                  <div className="text-slate-400 font-bold" style={{ fontSize: 10 }}>現金資産総収支</div>
-                  <div className="font-black tabular-nums leading-tight" style={{ fontSize: 15, color: cashBalanceTotalForHome < 0 ? '#ea4335' : '#009be5' }}>¥{cashBalanceTotalForHome.toLocaleString()}</div>
+          {/* ── 複合カード（すべて／予定・買い物／固定支出・荷物／Todo） ── */}
+          <div className="flex-1 min-h-0 px-4 pt-2.5" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 86px)' }}>
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm h-full flex flex-col overflow-hidden">
+              <div className="p-2 shrink-0">
+                <div className="flex" style={{ background: '#f1f5f9', borderRadius: 12, padding: 3, gap: 2 }}>
+                  {SCHED_TABS.map(([k, label]) => (
+                    <button key={k} onClick={() => setSchedTab(k)} className="flex-1 active:opacity-70" style={{ border: 0, borderRadius: 9, padding: '9px 2px', fontSize: 11.5, fontWeight: 800, whiteSpace: 'nowrap', letterSpacing: '-.02em', background: schedTab === k ? '#fff' : 'transparent', color: schedTab === k ? '#009be5' : '#64748b', boxShadow: schedTab === k ? '0 1px 3px rgba(15,23,42,.12)' : 'none' }}>{label}</button>
+                  ))}
                 </div>
-                {cashAccountsForHome.map(acc => {
-                  const raw = safeCashAssetsForHome[acc.id];
-                  const rawNum = Number(raw);
-                  const txt = acc.label === 'Ⅲ' ? '#333333' : '#ffffff';
-                  return (
-                    <div key={acc.id} className="flex items-center gap-1.5 py-0.5">
-                      <span onClick={() => setCashAssets({ ...safeCashAssetsForHome, [acc.id]: '' })} title="タップで0にリセット" className={`shrink-0 flex items-center justify-center font-black cursor-pointer active:opacity-60 ${acc.label === 'Ⅲ' ? 'border border-slate-900' : ''}`} style={{ width: 22, height: 22, borderRadius: 8, fontSize: 9.5, backgroundColor: acc.color, color: txt }}>{acc.label}</span>
-                      <span className="shrink-0 text-slate-400 font-bold" style={{ fontSize: 10 }}>¥</span>
-                      <input type="text" inputMode="numeric"
-                        value={raw == 0 || raw === '' || raw === undefined ? '' : Number(raw).toLocaleString()}
-                        onChange={(e) => setCashAssets({ ...safeCashAssetsForHome, [acc.id]: stripAmount(e.target.value) })}
-                        placeholder="0"
-                        className="w-0 flex-1 text-right font-bold tabular-nums bg-transparent outline-none placeholder-slate-300"
-                        style={{ fontSize: 12, color: (Number.isFinite(rawNum) && rawNum < 0) ? '#ea4335' : '#1e293b' }} />
-                    </div>
-                  );
-                })}
-                <button onClick={onOpenKakeibo} className="w-full mt-1.5 py-1.5 font-bold active:opacity-60" style={{ fontSize: 11, color: '#009be5' }}>家計簿を開く</button>
               </div>
-              {/* 今日の食費ボタン（黄）→ 入力ポップアップ */}
-              <button onClick={onOpenFood} className="w-full text-white font-black active:opacity-70 mb-2.5 shrink-0" style={{ fontSize: 12.5, padding: 11, borderRadius: 10, backgroundColor: '#eab308' }}>今日の食費</button>
-              {/* 本棚・お気に入り（右カラム末尾。左カードはこの底辺に高さを合わせる） */}
-              <div className="flex gap-1.5">
-                <button onClick={onOpenBookshelf} className="flex-1 flex items-center justify-center active:opacity-70" style={{ minHeight: 38, borderRadius: 10, backgroundColor: '#f97316' }} aria-label="本棚を開く">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="#fff" stroke="#fff" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z" /><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z" /></svg>
-                </button>
-                <button onClick={onOpenWishlist} className="flex-1 flex items-center justify-center active:opacity-70" style={{ minHeight: 38, borderRadius: 10, backgroundColor: '#009BE5', color: '#fff' }} aria-label="お気に入りを開く">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
-                </button>
+              <div className="flex-1 overflow-y-auto no-bounce allow-scroll px-3 pb-2">
+                {schedTab === 'all' && (<>
+                  {todayExpenses.some(e => !completedExpenses.includes(e.id)) && (<>{secLbl('固定支出')}{renderFixed()}{hr()}</>)}
+                  {(planShopItems.length + delivItems.length) > 0 && (<>{secLbl('予定・買い物・荷物')}{renderTL([...planShopItems, ...delivItems])}</>)}
+                  {todoItems.length > 0 && (<>{hr()}{secLbl('ToDo')}{renderTodo()}</>)}
+                  {addBtn}
+                </>)}
+                {schedTab === 'plan' && (<>{renderTL(planShopItems)}{addBtn}</>)}
+                {schedTab === 'fixdeliv' && (<>
+                  {todayExpenses.some(e => !completedExpenses.includes(e.id)) && (<>{secLbl('固定支出')}{renderFixed()}{hr()}</>)}
+                  {secLbl('荷物')}{renderTL(delivItems)}{addBtn}
+                </>)}
+                {schedTab === 'todo' && (<>{renderTodo()}{addBtn}</>)}
               </div>
             </div>
           </div>
@@ -5514,20 +5512,25 @@
             {renderContent()}
           </div>
           {/* ── タブバー: 各アイコンを独立した丸アイコンで表示（日付矢印は矢印単体・丸なし） ── */}
-          <nav className="fixed bottom-0 w-full max-w-[100vw] z-50" style={{fontFamily: '-apple-system, "Helvetica Neue", Arial, sans-serif', paddingBottom: 'env(safe-area-inset-bottom, 12px)', backgroundColor: '#f5f5f7', boxShadow: '0 -1px 10px rgba(0,0,0,0.08)'}}>
-            {/* ── 最下部ナビ：前日・ホーム・リロード・翌日（横幅フル・同じアイコン） ── */}
-            <div className="flex items-center px-2 pt-2 pb-1">
-              <button onClick={() => setDisplayDate(d => { const n = new Date(d); n.setDate(n.getDate()-1); return n; })} className="flex-1 flex items-center justify-center py-2.5 active:opacity-50" style={{ color: '#64748b' }} aria-label="前日">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+          <nav className="fixed bottom-0 w-full max-w-[100vw] z-50" style={{fontFamily: '-apple-system, "Helvetica Neue", Arial, sans-serif', paddingBottom: 'env(safe-area-inset-bottom, 12px)', backgroundColor: '#ffffff', borderTop: '1px solid #eef1f5', boxShadow: '0 -1px 10px rgba(0,0,0,0.05)'}}>
+            {/* ── 最下部ナビ：前日・リロード・ホーム・ギア・翌日（アイコンのみ／中央ホームはブルーの浮き出し円） ── */}
+            <div className="flex items-end justify-between px-4 pt-2" style={{ paddingBottom: 2 }}>
+              <button onClick={() => setDisplayDate(d => { const n = new Date(d); n.setDate(n.getDate()-1); return n; })} className="flex-1 flex items-center justify-center active:opacity-50" style={{ color: '#9aa0ab', height: 30 }} aria-label="前日">
+                <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
               </button>
-              <button onClick={() => { setShowKakeiboPage(false); setShowBookshelf(false); setShowWishlist(false); resetToToday(); }} className="flex-1 flex items-center justify-center py-2.5 active:opacity-50" style={{ color: '#64748b' }} aria-label="ホーム">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M3 10.5l9-7 9 7"/><path d="M5.5 9.5V20a1 1 0 001 1h11a1 1 0 001-1V9.5"/></svg>
+              <button onClick={() => window.location.reload()} className="flex-1 flex items-center justify-center active:opacity-50" style={{ color: '#9aa0ab', height: 30 }} aria-label="再読み込み">
+                <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M20 12a8 8 0 1 1-2.35-5.65"/><path d="M20 4v5h-5"/></svg>
               </button>
-              <button onClick={() => window.location.reload()} className="flex-1 flex items-center justify-center py-2.5 active:opacity-50" style={{ color: '#64748b' }} aria-label="再読み込み">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><path d="M20 12a8 8 0 1 1-2.35-5.65"/><path d="M20 4v5h-5"/></svg>
+              <button onClick={() => { setShowKakeiboPage(false); setShowBookshelf(false); setShowWishlist(false); resetToToday(); }} className="flex-1 flex items-center justify-center active:opacity-80" aria-label="ホーム">
+                <span className="flex items-center justify-center" style={{ width: 62, height: 62, borderRadius: '50%', background: 'linear-gradient(135deg,#009be5,#0183c2)', boxShadow: '0 8px 18px rgba(0,155,229,.42)', color: '#fff', marginTop: -26 }}>
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round"><path d="M3 10.5l9-7 9 7"/><path d="M5.5 9.5V20a1 1 0 001 1h11a1 1 0 001-1V9.5"/></svg>
+                </span>
               </button>
-              <button onClick={() => setDisplayDate(d => { const n = new Date(d); n.setDate(n.getDate()+1); return n; })} className="flex-1 flex items-center justify-center py-2.5 active:opacity-50" style={{ color: '#64748b' }} aria-label="翌日">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+              <button onClick={() => setShowSettingsMenu(true)} className="flex-1 flex items-center justify-center active:opacity-50" style={{ color: '#9aa0ab', height: 30 }} aria-label="設定">
+                <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9c.26.6.86 1 1.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+              </button>
+              <button onClick={() => setDisplayDate(d => { const n = new Date(d); n.setDate(n.getDate()+1); return n; })} className="flex-1 flex items-center justify-center active:opacity-50" style={{ color: '#9aa0ab', height: 30 }} aria-label="翌日">
+                <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6"/></svg>
               </button>
             </div>
             <div className="flex items-center justify-evenly pt-3 pb-2" style={{ display: 'none' }}>

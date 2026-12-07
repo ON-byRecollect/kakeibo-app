@@ -4069,6 +4069,371 @@
       return <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 00-16.536-1.84M7.5 14.25L5.106 5.272M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z"/></svg>;
     };
 
+    // ==========================================
+    // 🕑 今使っているもの（お気に入り内の5カテゴリ目）
+    // 画像＋名称で「今使っているもの」を管理し、購入日からの使用日数・
+    // 1日あたりの使用料・想定売却での実質コストを表示。長く持つほど安くなる＝
+    // 飽き性の買い替えを抑え、長期所有を祝う。売却済みは別セクションで確定値を表示。
+    // 共有データ：専用テーブル using_now（画像は base64 を遅延取得）。
+    // ==========================================
+    // 使用日数の節目（短期間から多め・だんだん豪華に）
+    const USE_MS = [
+      { d: 14,   label: '2週間', emoji: '🌱', color: '#16a34a', bg: '#ecfdf5' },
+      { d: 30,   label: '1ヶ月', emoji: '✨', color: '#16a34a', bg: '#ecfdf5' },
+      { d: 61,   label: '2ヶ月', emoji: '🎉', color: '#0284c7', bg: '#eff6ff' },
+      { d: 91,   label: '3ヶ月', emoji: '🎉', color: '#0284c7', bg: '#eff6ff' },
+      { d: 182,  label: '半年',  emoji: '🎊', color: '#7c3aed', bg: '#f5f3ff' },
+      { d: 365,  label: '1年',   emoji: '🏅', color: '#b45309', bg: '#fffbeb' },
+      { d: 548,  label: '1年半', emoji: '🏅', color: '#b45309', bg: '#fffbeb' },
+      { d: 730,  label: '2年',   emoji: '🏆', color: '#b45309', bg: '#fffbeb' },
+      { d: 1095, label: '3年',   emoji: '🏆', color: '#d97706', bg: '#fff7ed' },
+      { d: 1825, label: '5年',   emoji: '👑', color: '#c2410c', bg: '#fff7ed' },
+      { d: 3650, label: '10年',  emoji: '👑', color: '#c2410c', bg: '#fff7ed' },
+    ];
+    const USE_START = { label: '使い始め', emoji: '🌱', color: '#16a34a', bg: '#ecfdf5' };
+    const usedMs = (used) => { let a = null, prev = 0, next = null; for (const m of USE_MS) { if (used >= m.d) { a = m; prev = m.d; } else { next = m; break; } } return { a: a || USE_START, prevD: a ? prev : 0, next }; };
+    const useParse = (s) => { const [y, m, d] = (s || '').split('-').map(Number); return new Date(y || 1970, (m || 1) - 1, d || 1); };
+    const useDiffDays = (a, b) => Math.max(0, Math.floor((b - a) / 86400000));
+    const useYen = (n) => '¥' + Math.round(n).toLocaleString();
+    const useFmtDate = (s) => { if (!s) return '—'; const d = useParse(s); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`; };
+    const useDur = (n) => { const y = Math.floor(n / 365.25); const m = Math.floor((n - y * 365.25) / 30.44); if (y > 0) return `${y}年${m > 0 ? m + 'ヶ月' : ''}`; if (m > 0) return `${m}ヶ月`; return `${n}日`; };
+    const digitsToNum = (v) => { const s = String(v == null ? '' : v).replace(/[^\d]/g, ''); return s === '' ? null : Number(s); };
+
+    const UsingNowView = ({ onBack, onHome }) => {
+      const [all, setAll] = useState([]);           // メタのみ（画像は遅延）
+      const [loading, setLoading] = useState(true);
+      const [busy, setBusy] = useState(false);
+      const [detailId, setDetailId] = useState(null);  // 詳細モーダルで開くID
+      const [editing, setEditing] = useState(null);    // 入力フォーム（null=非表示）
+      const imgCacheRef = useRef(new Map());
+      const fetchingImgRef = useRef(new Set());
+      const mountedRef = useRef(true);
+      const fileRef = useRef(null);
+
+      const today = (() => { const t = nowJST(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); })();
+
+      const fetchImg = async (id) => {
+        if (fetchingImgRef.current.has(id)) return;
+        fetchingImgRef.current.add(id);
+        try {
+          const { data: rows, error } = await supabase.from('using_now').select('image').eq('id', id);
+          if (error || !rows || !rows[0]) return;
+          imgCacheRef.current.set(id, rows[0].image || '');
+          if (mountedRef.current) setAll(prev => prev.map(it => it.id === id ? { ...it, image: rows[0].image || '' } : it));
+        } finally { fetchingImgRef.current.delete(id); }
+      };
+
+      const fetchMeta = async () => {
+        const { data: rows, error } = await supabase.from('using_now')
+          .select('id, name, buy_date, buy_price, est_resale, sell_price, sell_date, memo, created_at')
+          .order('buy_date', { ascending: true });
+        if (error) { console.error('今使っているものの取得エラー', error); if (mountedRef.current) setLoading(false); return; }
+        if (!mountedRef.current) return;
+        const ids = new Set((rows || []).map(r => r.id));
+        for (const id of Array.from(imgCacheRef.current.keys())) { if (!ids.has(id)) imgCacheRef.current.delete(id); }
+        setAll((rows || []).map(r => ({
+          id: r.id, name: r.name || '', buyDate: r.buy_date || '', buyPrice: Number(r.buy_price) || 0,
+          estResale: (r.est_resale == null ? null : Number(r.est_resale)),
+          sellPrice: (r.sell_price == null ? null : Number(r.sell_price)),
+          sellDate: r.sell_date || '', memo: r.memo || '', createdAt: r.created_at,
+          image: imgCacheRef.current.has(r.id) ? imgCacheRef.current.get(r.id) : null,
+        })));
+        setLoading(false);
+        (rows || []).forEach(r => { if (!imgCacheRef.current.has(r.id)) fetchImg(r.id); });
+      };
+
+      useEffect(() => {
+        mountedRef.current = true;
+        fetchMeta();
+        const channel = supabase.channel('using_now_changes')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'using_now' }, () => { fetchMeta(); })
+          .subscribe();
+        const timer = setInterval(fetchMeta, 15000);
+        return () => { mountedRef.current = false; clearInterval(timer); supabase.removeChannel(channel); };
+      }, []);
+
+      // 購入日の古い順。売却済みは別セクション。
+      const sorted = [...all].sort((a, b) => useParse(a.buyDate) - useParse(b.buyDate));
+      const using = sorted.filter(it => it.sellPrice == null);
+      const soldItems = sorted.filter(it => it.sellPrice != null);
+      const longest = using.length ? Math.max(...using.map(it => useDiffDays(useParse(it.buyDate), today))) : 0;
+      const totalSpend = all.reduce((s, it) => s + (it.buyPrice || 0), 0);
+      const totalEstResale = using.reduce((s, it) => s + (it.estResale || 0), 0);
+
+      const openAdd = () => setEditing({ isNew: true, id: null, name: '', buyDate: ymd(today), buyPrice: '', estResale: '', sellPrice: '', sellDate: '', memo: '', image: '', imgChanged: false });
+      const openEdit = (it) => { setDetailId(null); setEditing({ isNew: false, id: it.id, name: it.name, buyDate: it.buyDate, buyPrice: String(it.buyPrice || ''), estResale: it.estResale == null ? '' : String(it.estResale), sellPrice: it.sellPrice == null ? '' : String(it.sellPrice), sellDate: it.sellDate || '', memo: it.memo || '', image: imgCacheRef.current.get(it.id) || it.image || '', imgChanged: false }); };
+      const closeEdit = () => setEditing(null);
+
+      const pickImage = async (e) => {
+        const file = (e.target.files || [])[0];
+        e.target.value = '';
+        if (!file) return;
+        try { const img = await compressImage(file, 1200, 0.72); setEditing(p => p ? { ...p, image: img, imgChanged: true } : p); }
+        catch (err) { alert('画像を読み込めませんでした：' + (err.message || err)); }
+      };
+
+      const saveEdit = async () => {
+        if (!editing) return;
+        const name = (editing.name || '').trim();
+        const buyPrice = digitsToNum(editing.buyPrice);
+        if (!name) { alert('名称を入力してください'); return; }
+        if (!editing.buyDate) { alert('購入日を入力してください'); return; }
+        if (buyPrice == null) { alert('購入金額を入力してください'); return; }
+        const estResale = digitsToNum(editing.estResale);
+        const sellPrice = digitsToNum(editing.sellPrice);
+        const sellDate = sellPrice != null ? (editing.sellDate || ymd(today)) : '';
+        setBusy(true);
+        try {
+          if (editing.isNew) {
+            const id = crypto.randomUUID();
+            const now = Date.now();
+            const row = { id, name, image: editing.image || '', buy_date: editing.buyDate, buy_price: buyPrice, est_resale: estResale, sell_price: sellPrice, sell_date: sellDate, memo: (editing.memo || '').trim(), created_at: now, updated_at: now };
+            imgCacheRef.current.set(id, editing.image || '');
+            setAll(prev => [...prev, { id, name, buyDate: editing.buyDate, buyPrice, estResale, sellPrice, sellDate, memo: (editing.memo || '').trim(), createdAt: now, image: editing.image || '' }]);
+            const { error } = await withRetryOnce(() => supabase.from('using_now').insert(row));
+            if (error) throw error;
+          } else {
+            const patch = { name, buy_date: editing.buyDate, buy_price: buyPrice, est_resale: estResale, sell_price: sellPrice, sell_date: sellDate, memo: (editing.memo || '').trim(), updated_at: Date.now() };
+            if (editing.imgChanged) patch.image = editing.image || '';
+            if (editing.imgChanged) imgCacheRef.current.set(editing.id, editing.image || '');
+            setAll(prev => prev.map(it => it.id === editing.id ? { ...it, name, buyDate: editing.buyDate, buyPrice, estResale, sellPrice, sellDate, memo: (editing.memo || '').trim(), image: editing.imgChanged ? (editing.image || '') : it.image } : it));
+            const { error } = await withRetryOnce(() => supabase.from('using_now').update(patch).eq('id', editing.id));
+            if (error) throw error;
+          }
+          setEditing(null);
+        } catch (err) { alert('保存に失敗しました：' + (err.message || err)); fetchMeta(); }
+        setBusy(false);
+      };
+
+      const deleteItem = async (id) => {
+        if (!window.confirm('この項目を削除しますか？')) return;
+        setDetailId(null);
+        setAll(prev => prev.filter(it => it.id !== id));
+        imgCacheRef.current.delete(id);
+        const { error } = await withRetryOnce(() => supabase.from('using_now').delete().eq('id', id));
+        if (error) { alert('削除に失敗しました：' + (error.message || error)); fetchMeta(); }
+      };
+
+      const Thumb = ({ it, size }) => (
+        it.image
+          ? <img src={it.image} alt="" className="rounded-2xl object-cover shrink-0 bg-slate-100" style={{ width: size, height: size }} />
+          : <div className="rounded-2xl shrink-0 flex items-center justify-center bg-slate-100 text-slate-300" style={{ width: size, height: size }}>
+              <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.6}><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3.75 19.5h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z"/></svg>
+            </div>
+      );
+
+      const InUseCard = ({ it }) => {
+        const used = useDiffDays(useParse(it.buyDate), today);
+        const perDay = it.buyPrice / Math.max(1, used);
+        const { a, prevD, next } = usedMs(used);
+        const achieved = used >= 14;
+        const pct = next ? Math.max(3, Math.round((used - prevD) / (next.d - prevD) * 100)) : 100;
+        const resalePerDay = (it.estResale != null) ? (it.buyPrice - it.estResale) / Math.max(1, used) : null;
+        return (
+          <div onClick={() => setDetailId(it.id)} className="bg-white border border-slate-200 rounded-[18px] p-3.5 active:opacity-90" style={{ cursor: 'pointer' }}>
+            <div className="flex items-center gap-3">
+              <Thumb it={it} size={64} />
+              <div className="flex-1 min-w-0">
+                <div className="text-[15px] font-black text-slate-800 leading-tight">{it.name}</div>
+                <div className="text-[11.5px] font-bold text-slate-500 mt-1">購入 {useFmtDate(it.buyDate)} ・ {useYen(it.buyPrice)}</div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2.5 rounded-[14px] px-3 py-2.5 mt-3" style={{ background: a.bg, color: a.color }}>
+              <span className="text-[26px] leading-none shrink-0">{a.emoji}</span>
+              <div className="flex-1 min-w-0">
+                <div className="text-[14px] font-black leading-tight">{achieved ? `${a.label}の相棒！` : '使い始めの相棒'}</div>
+                <div className="text-[11px] font-extrabold mt-0.5" style={{ opacity: .85 }}>使用 {useDur(used)}・{used.toLocaleString()}日目</div>
+              </div>
+              <div className="shrink-0 text-right" style={{ minWidth: 92 }}>
+                {next ? (<>
+                  <div className="text-[10px] font-extrabold" style={{ opacity: .8 }}>あと{(next.d - used).toLocaleString()}日で{next.label}</div>
+                  <div className="h-1.5 rounded-full mt-1 overflow-hidden" style={{ background: 'rgba(255,255,255,.6)' }}><div className="h-full rounded-full" style={{ width: pct + '%', background: a.color }} /></div>
+                </>) : (<div className="text-[10px] font-extrabold" style={{ opacity: .8 }}>最高記録を更新中</div>)}
+              </div>
+            </div>
+            <div className="flex gap-2.5 mt-3">
+              <div className="flex-1 rounded-[12px] px-3 py-2.5" style={{ background: '#f1f5f9' }}>
+                <div className="text-[10px] font-extrabold text-slate-500">1日あたり</div>
+                <div className="text-[19px] font-black leading-tight mt-0.5" style={{ color: THEME }}>{useYen(perDay)}<span className="text-[11px] font-extrabold text-slate-500"> /日</span></div>
+                <div className="text-[10.5px] font-bold text-slate-400 mt-0.5">持つほど下がる</div>
+              </div>
+              {resalePerDay != null && (
+                <div className="flex-1 rounded-[12px] px-3 py-2.5" style={{ background: '#f1f5f9' }}>
+                  <div className="text-[10px] font-extrabold text-slate-500">今売ると実質</div>
+                  <div className="text-[19px] font-black text-slate-800 leading-tight mt-0.5">{useYen(resalePerDay)}<span className="text-[11px] font-extrabold text-slate-500"> /日</span></div>
+                  <div className="text-[10.5px] font-bold text-slate-400 mt-0.5">想定売却 {useYen(it.estResale)}</div>
+                </div>
+              )}
+            </div>
+            <div className={`mt-3 text-[11.5px] leading-[1.5] ${it.memo ? 'text-slate-500 font-semibold' : 'text-slate-300 font-bold'}`} style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', minHeight: 35 }}>{it.memo || '（メモなし）'}</div>
+            <div className="flex items-center justify-end gap-0.5 mt-2 text-[10px] font-extrabold" style={{ color: THEME }}>タップで全文・詳細 ›</div>
+          </div>
+        );
+      };
+
+      const SoldCard = ({ it }) => {
+        const used = useDiffDays(useParse(it.buyDate), useParse(it.sellDate));
+        const net = it.buyPrice - it.sellPrice;
+        const perDay = net / Math.max(1, used);
+        return (
+          <div onClick={() => setDetailId(it.id)} className="bg-white border border-slate-200 rounded-[18px] p-3.5 active:opacity-90" style={{ cursor: 'pointer' }}>
+            <div className="flex items-center gap-3">
+              <Thumb it={it} size={64} />
+              <div className="flex-1 min-w-0">
+                <div className="text-[15px] font-black text-slate-800 leading-tight">{it.name}</div>
+                <div className="text-[11.5px] font-bold text-slate-500 mt-1">{useFmtDate(it.buyDate)} 〜 {useFmtDate(it.sellDate)}</div>
+              </div>
+              <span className="text-[11px] font-black text-white px-2.5 py-1 rounded-full shrink-0" style={{ background: '#94a3b8' }}>売却済み</span>
+            </div>
+            <div className="flex gap-2.5 mt-3">
+              <div className="flex-1 rounded-[12px] px-3 py-2.5" style={{ background: '#f1f5f9' }}>
+                <div className="text-[10px] font-extrabold text-slate-500">使用期間</div>
+                <div className="text-[19px] font-black text-slate-800 leading-tight mt-0.5">{useDur(used)}</div>
+                <div className="text-[10.5px] font-bold text-slate-400 mt-0.5">{used.toLocaleString()}日間</div>
+              </div>
+              <div className="flex-1 rounded-[12px] px-3 py-2.5" style={{ background: '#f1f5f9' }}>
+                <div className="text-[10px] font-extrabold text-slate-500">実質 1日あたり</div>
+                <div className="text-[19px] font-black leading-tight mt-0.5" style={{ color: THEME }}>{useYen(perDay)}<span className="text-[11px] font-extrabold text-slate-500"> /日</span></div>
+                <div className="text-[10.5px] font-bold text-slate-400 mt-0.5">売却後の確定値</div>
+              </div>
+            </div>
+            <div className="rounded-[12px] px-3 py-2.5 mt-3 flex flex-col gap-2" style={{ background: '#f1f5f9' }}>
+              <div className="flex justify-between items-baseline text-[12px]"><span className="font-extrabold text-slate-500">購入金額</span><span className="font-black text-slate-800">{useYen(it.buyPrice)}</span></div>
+              <div className="flex justify-between items-baseline text-[12px]"><span className="font-extrabold text-slate-500">売却金額</span><span className="font-black text-slate-800">{useYen(it.sellPrice)}</span></div>
+              <div className="flex justify-between items-baseline text-[12px] pt-2 border-t border-slate-200"><span className="font-extrabold text-slate-500">実質コスト（購入−売却）</span><span className="font-black text-[16px]" style={{ color: THEME }}>{useYen(net)}</span></div>
+            </div>
+            <div className={`mt-3 text-[11.5px] leading-[1.5] ${it.memo ? 'text-slate-500 font-semibold' : 'text-slate-300 font-bold'}`} style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', minHeight: 35 }}>{it.memo || '（メモなし）'}</div>
+            <div className="flex items-center justify-end gap-0.5 mt-2 text-[10px] font-extrabold" style={{ color: THEME }}>タップで全文・詳細 ›</div>
+          </div>
+        );
+      };
+
+      const detailItem = detailId != null ? all.find(it => it.id === detailId) : null;
+
+      return (
+        <div className="flex flex-col h-screen w-full bg-gray-50 overflow-hidden" style={{ fontFamily: '-apple-system, "Helvetica Neue", Arial, sans-serif' }}>
+          <div className="bg-white px-4 pb-4 border-b border-gray-100 flex items-center gap-3 sticky top-0 z-10 shrink-0" style={{ paddingTop: 'max(92px, calc(env(safe-area-inset-top, 0px) + 64px))' }}>
+            <button onClick={onBack} className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-slate-700 active:opacity-60 shrink-0" aria-label="戻る">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            </button>
+            <span className="text-lg font-black text-slate-800 flex-1">今使っているもの</span>
+            <button onClick={openAdd} disabled={busy} className="px-3 h-9 rounded-[14px] text-sm font-bold text-white active:opacity-60 disabled:opacity-50 shrink-0 flex items-center gap-1" style={{ backgroundColor: THEME }}>
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.6}><path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14"/></svg>追加
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto no-bounce allow-scroll px-4 py-5" style={{ paddingBottom: '40px' }}>
+            {loading ? (
+              <div className="text-center text-slate-400 text-sm py-16">読み込み中…</div>
+            ) : all.length === 0 ? (
+              <div className="text-center text-slate-400 text-sm py-16">「追加」から、今使っているものを登録できます。</div>
+            ) : (
+              <>
+                <div className="flex gap-2.5 mb-3">
+                  <div className="flex-1 bg-white border border-slate-200 rounded-[14px] px-2 py-2.5 text-center"><div className="text-[10px] font-extrabold text-slate-400">使用中</div><div className="text-[17px] font-black text-slate-800 mt-0.5">{using.length}点</div></div>
+                  <div className="flex-1 bg-white border border-slate-200 rounded-[14px] px-2 py-2.5 text-center"><div className="text-[10px] font-extrabold text-slate-400">最長の相棒</div><div className="text-[15px] font-black text-slate-800 mt-0.5">{using.length ? useDur(longest) : '—'}</div></div>
+                  <div className="flex-1 bg-white border border-slate-200 rounded-[14px] px-2 py-2.5 text-center"><div className="text-[10px] font-extrabold text-slate-400">総購入額</div><div className="text-[14px] font-black text-slate-800 mt-0.5">{useYen(totalSpend)}</div></div>
+                  <div className="flex-1 bg-white border border-slate-200 rounded-[14px] px-2 py-2.5 text-center"><div className="text-[10px] font-extrabold text-slate-400">想定売却 合計</div><div className="text-[14px] font-black mt-0.5" style={{ color: '#34a853' }}>{useYen(totalEstResale)}</div></div>
+                </div>
+                <div className="text-[12px] font-black text-slate-500 mt-1.5 mb-2 px-0.5">使用中（{using.length}）</div>
+                <div className="space-y-3">{using.map(it => <InUseCard key={it.id} it={it} />)}</div>
+                {soldItems.length > 0 && (<>
+                  <div className="text-[12px] font-black text-slate-500 mt-4 mb-2 px-0.5">売却済み（{soldItems.length}）</div>
+                  <div className="space-y-3">{soldItems.map(it => <SoldCard key={it.id} it={it} />)}</div>
+                </>)}
+              </>
+            )}
+          </div>
+
+          <PageBottomNav onHome={onHome} />
+
+          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={pickImage} />
+
+          {/* 詳細モーダル */}
+          {detailItem && ReactDOM.createPortal(
+            <div className="fixed inset-0 z-[85] bg-black/40 flex items-end sm:items-center justify-center" onClick={() => setDetailId(null)}>
+              <div className="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl max-h-[88vh] flex flex-col" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+                <div className="px-5 pt-4 pb-3 flex items-center gap-3 border-b border-gray-100 shrink-0">
+                  <Thumb it={detailItem} size={48} />
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[15px] font-black text-slate-800 leading-tight truncate">{detailItem.name}</div>
+                    {detailItem.sellPrice != null && <div className="text-[11.5px] font-bold text-slate-500 mt-0.5">売却済み</div>}
+                  </div>
+                  <button onClick={() => setDetailId(null)} className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-slate-500 active:bg-gray-200 shrink-0"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button>
+                </div>
+                <div className="flex-1 overflow-y-auto allow-scroll px-5 py-4">
+                  {(() => {
+                    const it = detailItem;
+                    const soldFlag = it.sellPrice != null;
+                    const used = soldFlag ? useDiffDays(useParse(it.buyDate), useParse(it.sellDate)) : useDiffDays(useParse(it.buyDate), today);
+                    const rows = [['購入', `${useFmtDate(it.buyDate)} ・ ${useYen(it.buyPrice)}`]];
+                    if (soldFlag) { rows.push(['売却', `${useFmtDate(it.sellDate)} ・ ${useYen(it.sellPrice)}`], ['実質コスト', useYen(it.buyPrice - it.sellPrice)], ['実質 1日あたり', `${useYen((it.buyPrice - it.sellPrice) / Math.max(1, used))} /日`]); }
+                    else { rows.push(['1日あたり', `${useYen(it.buyPrice / Math.max(1, used))} /日`]); if (it.estResale != null) rows.push(['想定売却', useYen(it.estResale)], ['今売ると実質', `${useYen((it.buyPrice - it.estResale) / Math.max(1, used))} /日`]); }
+                    rows.push(['使用期間', `${useDur(used)}（${used.toLocaleString()}日${soldFlag ? '間' : '目'}）`]);
+                    return rows.map((r, i) => (<div key={i} className="flex justify-between items-baseline py-1.5 text-[13px]"><span className="font-extrabold text-slate-500">{r[0]}</span><span className="font-black text-slate-800">{r[1]}</span></div>));
+                  })()}
+                  <div className="text-[11px] font-black text-slate-400 mt-3 mb-1.5">メモ</div>
+                  <div className="rounded-[12px] px-3.5 py-3 text-[13px] leading-[1.75] font-semibold text-slate-700" style={{ background: '#f1f5f9', whiteSpace: 'pre-wrap' }}>{detailItem.memo || '（メモなし）'}</div>
+                </div>
+                <div className="px-5 py-3 border-t border-gray-100 flex gap-3 shrink-0">
+                  <button onClick={() => deleteItem(detailItem.id)} className="px-4 py-2.5 rounded-full text-sm font-bold bg-red-50 text-red-500 active:opacity-60 flex items-center gap-1"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 7h12M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-7 0v12a1 1 0 001 1h6a1 1 0 001-1V7"/></svg>削除</button>
+                  <button onClick={() => openEdit(detailItem)} className="flex-1 py-2.5 rounded-full text-sm font-bold text-white active:opacity-60" style={{ backgroundColor: THEME }}>編集する</button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )}
+
+          {/* 入力フォーム（追加・編集） */}
+          {editing && ReactDOM.createPortal(
+            <div className="fixed inset-0 z-[88] bg-black/50 flex items-end sm:items-center justify-center" onClick={closeEdit}>
+              <div className="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl max-h-[90vh] flex flex-col" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+                <div className="px-5 pt-4 pb-3 border-b border-gray-100 flex items-center justify-between shrink-0">
+                  <span className="text-base font-black text-slate-800">{editing.isNew ? '今使っているものを追加' : '編集'}</span>
+                  <button onClick={closeEdit} className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-slate-500 active:bg-gray-200"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button>
+                </div>
+                <div className="flex-1 overflow-y-auto allow-scroll px-5 py-4 space-y-3.5">
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-[11px] font-extrabold text-slate-400 ml-0.5">画像</span>
+                    <button onClick={() => fileRef.current && fileRef.current.click()} className="w-full rounded-[14px] border-2 border-dashed border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden active:opacity-70" style={{ height: editing.image ? 160 : 92 }}>
+                      {editing.image ? <img src={editing.image} alt="" className="w-full h-full object-contain" /> : <span className="text-slate-400 text-xs font-extrabold flex items-center gap-1.5"><svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3.75 19.5h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5z"/></svg>画像を選ぶ</span>}
+                    </button>
+                    {editing.image && <button onClick={() => fileRef.current && fileRef.current.click()} className="text-[11px] font-bold self-start ml-0.5" style={{ color: THEME }}>画像を変更</button>}
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-[11px] font-extrabold text-slate-400 ml-0.5">名称</span>
+                    <input type="text" value={editing.name} onChange={(e) => setEditing(p => ({ ...p, name: e.target.value }))} placeholder="例：AirPods Pro（第2世代）" className="border border-slate-200 bg-slate-50 rounded-[12px] px-3.5 py-2.5 text-[14px] font-bold text-slate-700 focus:outline-none focus:border-sky-400" />
+                  </div>
+                  <div className="flex gap-2.5">
+                    <div className="flex-1 flex flex-col gap-1.5"><span className="text-[11px] font-extrabold text-slate-400 ml-0.5">購入日</span><input type="date" value={editing.buyDate} onChange={(e) => setEditing(p => ({ ...p, buyDate: e.target.value }))} className="border border-slate-200 bg-slate-50 rounded-[12px] px-3 py-2.5 text-[14px] font-bold text-slate-700 focus:outline-none focus:border-sky-400" /></div>
+                    <div className="flex-1 flex flex-col gap-1.5"><span className="text-[11px] font-extrabold text-slate-400 ml-0.5">購入金額</span><input type="text" inputMode="numeric" value={editing.buyPrice} onChange={(e) => setEditing(p => ({ ...p, buyPrice: e.target.value }))} placeholder="39800" className="border border-slate-200 bg-slate-50 rounded-[12px] px-3.5 py-2.5 text-[14px] font-bold text-slate-700 focus:outline-none focus:border-sky-400" /></div>
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-[11px] font-extrabold text-slate-400 ml-0.5">想定売却額（任意・今の相場）</span>
+                    <input type="text" inputMode="numeric" value={editing.estResale} onChange={(e) => setEditing(p => ({ ...p, estResale: e.target.value }))} placeholder="例：12000" className="border border-slate-200 bg-slate-50 rounded-[12px] px-3.5 py-2.5 text-[14px] font-bold text-slate-700 focus:outline-none focus:border-sky-400" />
+                  </div>
+                  <div className="flex gap-2.5">
+                    <div className="flex-1 flex flex-col gap-1.5"><span className="text-[11px] font-extrabold text-slate-400 ml-0.5">売却金額（手放したとき・任意）</span><input type="text" inputMode="numeric" value={editing.sellPrice} onChange={(e) => setEditing(p => ({ ...p, sellPrice: e.target.value }))} placeholder="未入力＝使用中" className="border border-slate-200 bg-slate-50 rounded-[12px] px-3.5 py-2.5 text-[14px] font-bold text-slate-700 focus:outline-none focus:border-sky-400" /></div>
+                    <div className="flex-1 flex flex-col gap-1.5"><span className="text-[11px] font-extrabold text-slate-400 ml-0.5">売却日</span><input type="date" value={editing.sellDate} onChange={(e) => setEditing(p => ({ ...p, sellDate: e.target.value }))} className="border border-slate-200 bg-slate-50 rounded-[12px] px-3 py-2.5 text-[14px] font-bold text-slate-700 focus:outline-none focus:border-sky-400" /></div>
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-[11px] font-extrabold text-slate-400 ml-0.5">メモ（買った経緯・簡単な評価など）</span>
+                    <textarea value={editing.memo} onChange={(e) => setEditing(p => ({ ...p, memo: e.target.value }))} rows={3} placeholder="例：絵を描く用に購入。ProMotionが滑らかで手放せない。" className="border border-slate-200 bg-slate-50 rounded-[12px] px-3.5 py-2.5 text-[14px] font-semibold text-slate-700 leading-[1.6] focus:outline-none focus:border-sky-400 resize-none" />
+                  </div>
+                  <div className="text-[11px] text-slate-400 font-bold leading-[1.6]">※ 使用日数・1日あたりは購入日から自動計算。<b>想定売却額</b>を入れると「今売ると実質◯円/日」を表示。<b>売却金額</b>を入れると「売却済み」へ移動。</div>
+                </div>
+                <div className="px-5 py-3 border-t border-gray-100 flex gap-3 shrink-0">
+                  <button onClick={closeEdit} className="flex-1 py-2.5 rounded-full text-sm font-bold bg-gray-100 text-slate-600 active:opacity-60">キャンセル</button>
+                  <button onClick={saveEdit} disabled={busy} className="flex-1 py-2.5 rounded-full text-sm font-bold text-white active:opacity-60 disabled:opacity-50" style={{ backgroundColor: THEME }}>{busy ? '保存中…' : '保存する'}</button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )}
+        </div>
+      );
+    };
+
     const FavoritesView = ({ onBack }) => {
       const [all, setAll] = useState([]);
       const [loading, setLoading] = useState(true);
@@ -4078,6 +4443,7 @@
       const [viewerIdx, setViewerIdx] = useState(null);
       const [pending, setPending] = useState(null);  // 追加モーダル { files, urls, previews }
       const [selected, setSelected] = useState([]);  // 編集モードで選択中の画像ID
+      const [usingCount, setUsingCount] = useState(null); // 今使っているものの件数
       const fileRef = useRef(null);
       const touchStartX = useRef(null);
       // 画像はIDごとにメモリへキャッシュし、一覧の取得はメタデータだけに軽量化する
@@ -4122,6 +4488,18 @@
         const timer = setInterval(fetchMeta, 15000);
         return () => { mountedRef.current = false; clearInterval(timer); supabase.removeChannel(channel); };
       }, []);
+
+      // 「今使っているもの」の件数（カテゴリ一覧表示時だけ軽量に取得）
+      useEffect(() => {
+        if (cat) return;
+        let alive = true;
+        const fetchUsingCount = async () => {
+          const { count, error } = await supabase.from('using_now').select('id', { count: 'exact', head: true });
+          if (!error && alive) setUsingCount(count || 0);
+        };
+        fetchUsingCount();
+        return () => { alive = false; };
+      }, [cat]);
 
       const activeCat = FAV_CATS.find(c => c.key === cat);
       const urlEnabled = !!(activeCat && activeCat.url);
@@ -4239,12 +4617,25 @@
                       <svg className="w-5 h-5 text-slate-300 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7"/></svg>
                     </button>
                   ))}
+                  <button onClick={() => openCat('using')} className="w-full rounded-3xl px-5 py-4 flex items-center gap-4 shadow-sm active:opacity-70" style={{ backgroundColor: '#f1f5f9' }}>
+                    <span className="w-11 h-11 rounded-full flex items-center justify-center shrink-0" style={{ backgroundColor: THEME, color: '#ffffff' }}>
+                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 2M12 3a9 9 0 100 18 9 9 0 000-18z"/></svg>
+                    </span>
+                    <span className="flex-1 text-left text-base font-bold text-slate-800">今使っているもの</span>
+                    <span className="text-sm text-slate-400 shrink-0">{usingCount == null ? '' : usingCount + '件'}</span>
+                    <svg className="w-5 h-5 text-slate-300 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7"/></svg>
+                  </button>
                 </div>
               )}
             </div>
             <PageBottomNav onHome={onBack} />
           </div>
         );
+      }
+
+      // === 「今使っているもの」ページ（5カテゴリ目：画像ギャラリーではなく専用ビュー） ===
+      if (cat === 'using') {
+        return <UsingNowView onBack={backToCats} onHome={onBack} />;
       }
 
       // === 2階層目：カテゴリ内ギャラリー ===

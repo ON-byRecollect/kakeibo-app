@@ -1200,17 +1200,25 @@
 
                 {/* 予定（予定・買い物・配達をタイムライン統合。○＝削除） */}
                 {(() => {
+                  // 時刻の書式：午前の先頭ゼロを除去（09:12→9:12）。時刻はガター（左列）に表示し、開始＋終了を併記。
+                  const fmtHM = (s) => (s || '').replace(/(^|〜)0(\d:)/g, '$1$2');
                   const planRows = todaysTodos.filter(t => t.kind !== 'todo').map(t => ({
                     key: 't' + t.id, kind: t.kind, item: t,
                     min: t.start ? (parseInt(t.start.split(':')[0]) * 60 + parseInt(t.start.split(':')[1] || '0')) : null,
-                    timeText: (t.start || t.end) ? `${t.start || ''}${t.end ? '〜' + t.end : (t.start ? '〜' : '')}` : '',
+                    gutter: fmtHM((t.start || t.end) ? `${t.start || ''}${t.end ? '〜' + t.end : ''}` : ''),
+                    sub: '',
                     title: t.text, place: t.place, dot: '#009BE5',
                   }));
-                  const delivRows = todaysDeliveries.map(d => ({
-                    key: 'd' + d.id, kind: 'delivery', deliv: d,
-                    min: null, timeText: (d.timeSlot && d.timeSlot !== '指定なし') ? d.timeSlot : '',
-                    title: d.remark || '荷物', place: '', dot: '#f97316',
-                  }));
+                  const delivRows = todaysDeliveries.map(d => {
+                    const ts = (d.timeSlot && d.timeSlot !== '指定なし') ? d.timeSlot : '';
+                    let gutter = '', sub = '';
+                    if (ts) {
+                      const m = ts.match(/^(.*?)（(.*)）\s*$/); // 「配達中（09:12時点）」形式
+                      if (m && /時点/.test(ts)) { gutter = m[1]; sub = fmtHM(m[2]); } // ガター=状態のみ、字幕=「9:12時点」
+                      else { gutter = fmtHM(ts); } // 通常の時間帯（例 16:00〜18:00）はガターに
+                    }
+                    return { key: 'd' + d.id, kind: 'delivery', deliv: d, min: null, gutter, sub, title: d.remark || '荷物', place: '', dot: '#f97316' };
+                  });
                   const allday = [...planRows, ...delivRows].filter(r => r.min == null);
                   const timed = [...planRows, ...delivRows].filter(r => r.min != null).sort((a, b) => a.min - b.min);
                   const rows = [...allday, ...timed];
@@ -1219,10 +1227,9 @@
                     <div className="mt-2.5">
                       {rows.map((r, idx) => {
                         const cl = (r.item && r.item.kind === 'shopping' && Array.isArray(r.item.checklist)) ? r.item.checklist : [];
-                        const shortTime = r.timeText && r.timeText.length <= 5 ? r.timeText : '';
                         return (
                           <div key={r.key} className="flex gap-1.5">
-                            <span className="shrink-0 text-right pt-0.5 font-bold text-slate-500 tabular-nums" style={{ width: 26, fontSize: 10 }}>{shortTime}</span>
+                            <span className="shrink-0 text-right pt-0.5 font-bold text-slate-500 tabular-nums leading-tight" style={{ width: 40, fontSize: 10 }}>{r.gutter}</span>
                             <span className="shrink-0 flex flex-col items-center" style={{ width: 14 }}>
                               <span className="rounded-full shrink-0" style={{ width: 10, height: 10, marginTop: 4, backgroundColor: r.dot }} />
                               {idx < rows.length - 1 && <span className="flex-1" style={{ width: 1, background: '#e2e8f0', marginTop: 2, minHeight: 6 }} />}
@@ -1233,7 +1240,7 @@
                                 <div onClick={() => { r.kind === 'delivery' ? (setEditDelivery(r.deliv), setShowDeliveryModal(true)) : setEditingTodo(r.item); }} className="flex-1 min-w-0 cursor-pointer active:opacity-70">
                                   <div className="font-bold text-slate-900 leading-snug" style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.title}</div>
                                   {r.place && <div className="font-bold leading-snug truncate" style={{ fontSize: 11, color: '#0284c7' }}>{r.place}</div>}
-                                  {r.timeText && r.timeText.length > 5 && <div className="text-slate-500 tabular-nums" style={{ fontSize: 10 }}>{r.timeText}</div>}
+                                  {r.sub && <div className="text-slate-500 tabular-nums" style={{ fontSize: 10 }}>{r.sub}</div>}
                                 </div>
                               </div>
                               {cl.length > 0 && (

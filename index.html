@@ -1113,7 +1113,7 @@
       const delivItems = todaysDeliveries.map(d => ({
         key: 'd' + d.id, kind: 'delivery', deliv: d,
         time: (d.timeSlot && d.timeSlot !== '指定なし') ? fmtHM(d.timeSlot) : '指定なし',
-        title: d.remark || '荷物', status: d.status || 'お届け予定', statusAt: d.statusAt || '',
+        title: d.remark || '荷物', status: d.status || '発送', statusAt: d.statusAt || '',
       }));
       // タイムライン1件を描画（点は名称に中央揃え・○なし。場所/補足/小チェックは下段）
       const renderTL = (items) => {

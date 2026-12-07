@@ -1227,11 +1227,14 @@
                     <div className="mt-2.5">
                       {rows.map((r, idx) => {
                         const cl = (r.item && r.item.kind === 'shopping' && Array.isArray(r.item.checklist)) ? r.item.checklist : [];
+                        // 時刻が2行（開始〜終了）になる行はドットを中央（中間）へ。縦線は上側セグメントで連続させる。
+                        const dotTop = (r.gutter && r.gutter.includes('〜')) ? 9 : 4;
                         return (
                           <div key={r.key} className="flex gap-1.5">
                             <span className="shrink-0 text-right pt-0.5 font-bold text-slate-500 tabular-nums leading-tight" style={{ width: 40, fontSize: 10 }}>{r.gutter}</span>
                             <span className="shrink-0 flex flex-col items-center" style={{ width: 14 }}>
-                              <span className="rounded-full shrink-0" style={{ width: 10, height: 10, marginTop: 4, backgroundColor: r.dot }} />
+                              {idx > 0 && <span style={{ width: 1, background: '#e2e8f0', height: dotTop }} />}
+                              <span className="rounded-full shrink-0" style={{ width: 10, height: 10, marginTop: idx > 0 ? 0 : dotTop, backgroundColor: r.dot }} />
                               {idx < rows.length - 1 && <span className="flex-1" style={{ width: 1, background: '#e2e8f0', marginTop: 2, minHeight: 6 }} />}
                             </span>
                             <div className="flex-1 min-w-0 pb-3">

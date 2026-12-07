@@ -852,7 +852,9 @@
         return d === targetDateStr || d === targetDateStr.slice(5);
       });
       const todaysDeliveries = (() => {
-        const raw = deliveries.filter(d => d.deliveryDateRaw === targetDateStr);
+        // 荷物も削除するまで繰り越し：配達予定日の当日に加え、実際の今日を見ているときは過去の未削除分も表示し続ける。
+        const realTodayStr2 = getYYYYMMDD(nowJST());
+        const raw = deliveries.filter(d => d.deliveryDateRaw === targetDateStr || (d.deliveryDateRaw && d.deliveryDateRaw < targetDateStr && targetDateStr === realTodayStr2));
         const timeToNum = (slot) => {
           if (!slot || slot === '指定なし') return -1;
           const m = slot.match(/(\d+):(\d+)/);
@@ -881,18 +883,14 @@
       const todaysAnimes = getAnimesForDate(targetDateStr);
 
       // ToDo・予定の絞り込み。
-      //  ・予定(plan)  … 登録した日付にだけ出す
-      //  ・ToDo(todo)  … 登録日に出す。さらに未完了なら「実際の今日」に繰り越して出す
-      //                  （完了したら繰り越さない。過去日・未来日はその日に登録した分だけ）
+      //  ・予定(plan)/ToDo(todo)/買い物(shopping) … 登録日に出す。さらに削除するまで「実際の今日」に繰り越して出し続ける
+      //                  （過去日・未来日はその日に登録した分だけ）
       const realTodayStr = getYYYYMMDD(nowJST());
       const priorityRank = { A: 0, B: 1, C: 2, W: 3 };
-      // 繰り越し判定（表示対象は従来どおり。未消化の ToDo・買い物を「実際の今日」へ繰り越す）
+      // 繰り越し判定：ToDo・買い物・予定は、削除するまで未消化として「実際の今日」へ繰り越して表示し続ける。
       const isCarriedOver = t => {
-        // ToDo はチェックボックス廃止（完了＝削除）。データが残る限り未消化として、実際の今日に繰り越して表示。
-        // 日付未入力（t.date === ''）も '' < targetDateStr が成立するため、登録当日以降ずっと今日に表示され続ける。
-        if (t.kind === 'todo' && t.date < targetDateStr && targetDateStr === realTodayStr) return true;
-        // 買い物：PC版に合わせ、チェックリストの完了状態に関わらず、親項目を削除するまで当日へ繰り越し表示
-        if (t.kind === 'shopping' && t.date < targetDateStr && targetDateStr === realTodayStr) return true;
+        // ToDo・買い物・予定とも、削除（○）するまで当日へ繰り越し。日付未入力（t.date === ''）も '' < targetDateStr が成立するため登録当日以降ずっと表示。
+        if ((t.kind === 'todo' || t.kind === 'shopping' || t.kind === 'plan') && t.date < targetDateStr && targetDateStr === realTodayStr) return true;
         return false;
       };
       // PC版に合わせ「当日分 → 繰り越し分」の順に並べてから安定ソートする。

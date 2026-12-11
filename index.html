@@ -546,7 +546,7 @@
     // 予定タブ（スケジュール統合）
     // ==========================================
     // ToDo・予定の追加モーダル。時間は <input type="time">（iOSでは1分刻みのドラムロール）。
-    const TodoModal = ({ editItem, defaultDate, onSave, onSaveDelivery, onClose }) => {
+    const TodoModal = ({ editItem, defaultDate, onSave, onSaveDelivery, onDelete, onClose }) => {
       const [kind, setKind] = React.useState(editItem ? editItem.kind : 'todo');   // 'todo' | 'plan' | 'shopping' | 'delivery'(荷物)
       const [text, setText] = React.useState(editItem ? editItem.text : '');
       const [date, setDate] = React.useState(editItem ? editItem.date : defaultDate);
@@ -717,13 +717,16 @@
             {/* フッター（固定・常に表示：スクロールに関係なく保存できる） */}
             <div className="px-6 pt-3 pb-6 shrink-0 border-t border-slate-100">
               <button onClick={submit} disabled={!isOk} className={`w-full h-14 rounded-2xl font-bold text-lg shadow-sm transition-all ${isOk ? 'text-white' : 'bg-gray-100 text-gray-400'}`} style={isOk ? { backgroundColor: THEME } : {}}>{editItem ? '保存する' : '追加する'}</button>
+              {editItem && kind !== 'delivery' && onDelete && (
+                <button onClick={onDelete} className="w-full h-12 mt-2 rounded-2xl font-bold text-base text-red-500 active:bg-red-50">削除する</button>
+              )}
             </div>
           </div>
         </div>
       ), document.body);
     };
 
-    const ScheduleTab = ({ scheduleData, updateScheduleField, expenses, handleAddData, currentYearMonth, todayDay, scheduleDatePrev, scheduleDateNext, showDeliveryModalGlobal, onDeliveryModalClose, fixedCosts, utilityPaid, displayDate, setDisplayDate, currentElectricBudget, currentGasBudget, monthlySpents, toggleUtilityPaid, dailyBalance, setDailyBalance, cashAccountsForHome, getBalanceForHome, safeCashAssetsForHome, cashBalanceTotalForHome, onOpenKakeibo, onOpenBookshelf, onOpenWishlist, onOpenFood, toggleFixedPaid, setCashAssets }) => {
+    const ScheduleTab = ({ scheduleData, updateScheduleField, expenses, handleAddData, currentYearMonth, todayDay, scheduleDatePrev, scheduleDateNext, showDeliveryModalGlobal, onDeliveryModalClose, fixedCosts, utilityPaid, displayDate, setDisplayDate, currentElectricBudget, currentGasBudget, currentFoodBudget, monthlySpents, toggleUtilityPaid, dailyBalance, setDailyBalance, cashAccountsForHome, getBalanceForHome, safeCashAssetsForHome, cashBalanceTotalForHome, onOpenKakeibo, onOpenBookshelf, onOpenWishlist, onOpenFood, toggleFixedPaid, setCashAssets }) => {
       // 野球・アニメの表示切り替え。データ（Supabaseの baseballs / getDefaultAnimes）は残してあり、
       // 復元したいときは true に戻すだけで元通りになる。
       const SHOW_BASEBALL = false;
@@ -743,6 +746,13 @@
       const [completedExpenses, setCompletedExpenses] = useLocalStorage('completed_expenses_v1', []);
       // 複合カードの表示切替（すべて／予定・買い物／固定支出・荷物／Todo）。最後の表示を端末に保持。
       const [schedTab, setSchedTab] = useLocalStorage('home_sched_tab_v1', 'plan');
+      // ホーム刷新（③）：2枚のトグルカード・予定フィルタ・食費入力の状態
+      const [homeCard1, setHomeCard1] = useLocalStorage('home_card1_v1', 'cash');   // 'cash' | 'plan'
+      const [homeCard2, setHomeCard2] = useLocalStorage('home_card2_v1', 'food');   // 'fixed' | 'food'
+      const [homeFilt, setHomeFilt] = useLocalStorage('home_filt_v1', { plan: true, shopping: true, deliv: true, todo: true });
+      const [showFilt, setShowFilt] = useState(false);
+      const [foodAmt, setFoodAmt] = useState('');
+      const [foodKind, setFoodKind] = useState('外食');
 
       // Supabase から取得したデータ
       const deliveries = scheduleData?.deliveries || [];
@@ -1074,6 +1084,18 @@
       const WX_PAST = { sunny: '#fbd3a7', cloudy: '#ccd1d8', fog: '#ccd1d8', rain: '#a9d6f7', snow: '#b9c8e4', thunder: '#c2c2e4' };
       // その日に出現する天気種別（出現順）＝バナーのイラスト表示用
       const wxKindsToday = weather ? Array.from(new Set((weather.codes || []).map(wxKind))) : [];
+      // 天気アイコン表示ルール（契約書v7・指示書⑧）：種別は 雪/雨/曇り/晴。雷→雨・霧→曇り扱い。
+      // 曇りはアイコン非表示（終日曇りのみ例外）。雨・雪・晴が全て出る日は晴を落とす。表示は最小1・最大2。
+      const wxIconKinds = (() => {
+        if (!weather || !weather.codes) return [];
+        const seq = (weather.codes || []).filter(c => c != null).map(c => { let k = wxKind(c); if (k === 'thunder') k = 'rain'; if (k === 'fog') k = 'cloudy'; return k; });
+        const uniq = []; seq.forEach(k => { if (!uniq.includes(k)) uniq.push(k); });
+        const nonCloud = uniq.filter(k => k !== 'cloudy');
+        if (nonCloud.length === 0) return uniq.length ? ['cloudy'] : [];
+        let c = nonCloud;
+        if (c.includes('sunny') && c.includes('rain') && c.includes('snow')) c = c.filter(k => k !== 'sunny');
+        return c.slice(0, 2);
+      })();
       const nowHourFrac = (() => { const n = nowJST(); return n.getHours() + n.getMinutes() / 60; })();
       // 左カードの高さを右カラム（口座＋食費＋本棚ボタン）の高さに固定する。
       // これで左カードは必ず右ボタンの底辺で終わり、その内側だけがスクロールする（flexの高さ連鎖が端末で効かない問題の確実な回避）。
@@ -1096,8 +1118,8 @@
       const garbHex = (g) => { const m = ((g && g.bg) || '').match(/#[0-9a-fA-F]{6}/); return m ? m[0] : '#64748b'; };
       // ゴミ種別イラスト（正本: shared-vault design/garbage-icons/drawGarbageIcon.js の描写をSVGへ移植。
       // 塗りシルエット=白、細部=ブロック色で抜く。24座標系を 30px で描画。回収なし=太い禁止マーク）
-      const garbageIconSvg = (name, bg) => {
-        const common = { width: 30, height: 30, viewBox: '0 0 24 24' };
+      const garbageIconSvg = (name, bg, size = 30) => {
+        const common = { width: size, height: size, viewBox: '0 0 24 24' };
         switch (name) {
           case '燃やせる（有料）':
             return (<svg {...common}>
@@ -1145,7 +1167,7 @@
         const c = WX_COLOR[kind] || '#8b95a5';
         if (kind === 'sunny') return (<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth={2.4} strokeLinecap="round"><circle cx="12" cy="12" r="4.2" fill={c} stroke="none"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5 5l1.7 1.7M17.3 17.3 19 19M19 5l-1.7 1.7M6.7 17.3 5 19"/></svg>);
         if (kind === 'rain') return (<svg width="20" height="20" viewBox="0 0 24 24"><path fill="#38a1e8" d="M7 14.5a4.5 4.5 0 0 1-.4-8.98 6 6 0 0 1 11.6 1.3A3.8 3.8 0 0 1 17.5 14.5Z"/><g stroke="#38a1e8" strokeWidth={2.2} strokeLinecap="round" fill="none"><path d="M8 17.2 7.2 20M12.2 17.2 11.4 20M16.4 17.2 15.6 20"/></g></svg>);
-        if (kind === 'snow') return (<svg width="20" height="20" viewBox="0 0 24 24"><path fill="#5b7bb5" d="M7 14.5a4.5 4.5 0 0 1-.4-8.98 6 6 0 0 1 11.6 1.3A3.8 3.8 0 0 1 17.5 14.5Z"/><g fill="#5b7bb5"><circle cx="8" cy="18.6" r="1.4"/><circle cx="12.2" cy="19.8" r="1.4"/><circle cx="16.4" cy="18.6" r="1.4"/></g></svg>);
+        if (kind === 'snow') return (<svg width="20" height="20" viewBox="0 0 24 24"><path fill="#fff" stroke="#111" strokeWidth={1} d="M7 14.5a4.5 4.5 0 0 1-.4-8.98 6 6 0 0 1 11.6 1.3A3.8 3.8 0 0 1 17.5 14.5Z"/><g fill="#111"><circle cx="8" cy="18.6" r="1.4"/><circle cx="12.2" cy="19.8" r="1.4"/><circle cx="16.4" cy="18.6" r="1.4"/></g></svg>);
         if (kind === 'thunder') return (<svg width="20" height="20" viewBox="0 0 24 24"><path fill="#64748b" d="M7 14.5a4.5 4.5 0 0 1-.4-8.98 6 6 0 0 1 11.6 1.3A3.8 3.8 0 0 1 17.5 14.5Z"/><path fill="#eab308" d="M13.4 14.4 9.4 20.6h2.8l-1.2 2.9 4.4-5.9h-2.9l.9-3.2z"/></svg>);
         if (kind === 'fog') return (<svg width="20" height="20" viewBox="0 0 24 24"><path fill="#94a3b8" d="M7 14.5a4.5 4.5 0 0 1-.4-8.98 6 6 0 0 1 11.6 1.3A3.8 3.8 0 0 1 17.5 14.5Z"/><g stroke="#94a3b8" strokeWidth={2} strokeLinecap="round" fill="none"><path d="M5 18.6h14M7.5 21.8h9"/></g></svg>);
         return (<svg width="20" height="20" viewBox="0 0 24 24"><path fill="#94a3b8" d="M7 18.5a4.5 4.5 0 0 1-.4-8.98 6 6 0 0 1 11.6 1.3A3.8 3.8 0 0 1 17.5 18.5Z"/></svg>);
@@ -1235,6 +1257,8 @@
           </div>
         );
       });
+      // iOSセグメント（切替スイッチ）1ボタン分のスタイル
+      const seg = (on) => ({ fontSize: 13, fontWeight: on ? 800 : 600, padding: '5px 14px', borderRadius: 7, color: '#1c1c1e', whiteSpace: 'nowrap', background: on ? '#fff' : 'transparent', boxShadow: on ? '0 1px 3px rgba(0,0,0,.16)' : 'none', border: 0, cursor: 'pointer' });
       const secLbl = (t) => <div className="font-black text-slate-500" style={{ fontSize: 12.5, margin: '2px 2px 9px' }}>{t}</div>;
       const hr = () => <div style={{ height: 1, background: '#e2e8f0', margin: '13px 0' }} />;
       const addBtn = (
@@ -1253,132 +1277,118 @@
       return (
         <div className="flex flex-col w-full h-full overflow-hidden" style={{backgroundColor: '#f5f5f7', fontFamily: '-apple-system, "Helvetica Neue", Arial, sans-serif'}}>
 
-          {/* ── バナー（ゴミ｜日付｜時刻／下段に天気バー） ── */}
-          <div className="px-4 pb-2 shrink-0" style={{paddingTop: 'max(92px, calc(env(safe-area-inset-top, 0px) + 64px))'}}>
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-3 py-3">
-              {/* 上段: ゴミ｜日付｜時刻（日付と時刻の間に縦区切り線） */}
-              <div className="flex items-stretch">
-                <div className="flex items-center shrink-0">
-                  {(() => { const g0 = garbages[0]; const nm = g0 ? g0.name : '回収なし'; const bg = g0 ? garbHex(g0) : '#64748b'; return (
-                    <div onClick={() => setGarbTextMode(m => !m)} title="タップで表示切替（イラスト／文字）" className={`rounded-xl flex items-center justify-center text-center cursor-pointer active:opacity-70${garbTextMode ? ' text-white font-bold leading-tight px-1' : ''}`} style={{width: 52, height: 52, backgroundColor: bg, fontSize: garbTextMode ? 11 : undefined}} role={garbTextMode ? undefined : 'img'} aria-label={nm}>{garbTextMode ? nm : garbageIconSvg(nm, bg)}</div>
-                  ); })()}
-                </div>
-                <div className="flex items-center justify-center px-2 flex-1 min-w-0">
-                  <div className="flex flex-col justify-center">
-                    <span className="text-[10px] font-bold text-slate-500 leading-none mb-1 text-left">{getWareki(displayDate)}</span>
-                    <div className="flex items-baseline gap-1">
-                      <span className="text-[22px] font-black text-slate-900 leading-none">{displayDate.getMonth()+1}月{displayDate.getDate()}日</span>
-                      <span className="text-xs font-bold" style={{color: getDayColor(displayDate)}}>({dayNamesShort[displayDate.getDay()]})</span>
-                    </div>
-                  </div>
-                </div>
-                <div className="self-stretch bg-slate-200 my-1" style={{width: 1}} />
-                <div className="flex items-center justify-center min-w-0" style={{flex: '0 0 42%'}}>
-                  <span className="font-black text-slate-900 leading-none tabular-nums" style={{fontSize: 40, letterSpacing: '-0.02em'}}>{currentTime}</span>
-                </div>
-              </div>
-              {/* 下段: 天気（旭川・取得前も高さを確保し、読込完了時のレイアウトのずれを防ぐ） */}
-              <div className="mt-3" style={{ minHeight: 52 }}>
-              {weather && weather.codes && weather.codes.length > 0 && (
-                <div>
-                  <div className="flex items-center gap-2 mb-1.5">
-                    <span className="flex items-center gap-1.5">{wxKindsToday.map(k => <span key={k} className="flex">{wxIconSvg(k)}</span>)}</span>
-                    {weather.max != null && (
-                      <span className="text-[15px] font-bold tabular-nums"><span style={{color: '#ea4335'}}>{weather.max}°</span> <span className="text-slate-400">/</span> <span style={{color: '#2563eb'}}>{weather.min}°</span></span>
-                    )}
-                  </div>
-                  <div className="relative">
-                    <div className="flex w-full" style={{gap: 3}}>
-                      {Array.from({length: 24}).map((_, h) => {
-                        const code = weather.codes[h];
-                        const kind = (code == null) ? null : wxKind(code);
-                        const past = isViewingRealToday && (h + 1) <= nowHourFrac;
-                        const col = (kind == null) ? '#e5e7eb' : (past ? WX_PAST[kind] : WX_COLOR[kind]);
-                        return <span key={h} className="flex-1 rounded-sm" style={{backgroundColor: col, aspectRatio: '1 / 1', maxHeight: 12}} />;
-                      })}
-                    </div>
-                    {isViewingRealToday && (
-                      <span className="absolute rounded-full" style={{top: -3, bottom: -3, width: 2, marginLeft: -1, backgroundColor: '#1e293b', left: `${(nowHourFrac / 24) * 100}%`}} />
-                    )}
-                  </div>
-                  <div className="flex justify-between text-[8px] font-bold text-slate-500 mt-0.5 px-0.5"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
-                </div>
-              )}
-              </div>
-            </div>
+          {/* ── 最上部ヘッダー（カードなし・背景直置き）：天気｜日付｜時刻｜ゴミ ── */}
+          <div className="shrink-0 flex items-center" style={{ gap: 10, padding: '0 18px 4px', paddingTop: 'max(92px, calc(env(safe-area-inset-top, 0px) + 64px))' }}>
+            <span className="flex items-center shrink-0" style={{ gap: 6, minHeight: 20 }}>{wxIconKinds.map((k, i) => <span key={i} className="flex">{wxIconSvg(k)}</span>)}</span>
+            <span className="flex-1 min-w-0 font-black text-slate-900 leading-none whitespace-nowrap truncate" style={{ fontSize: 17 }}>
+              <span className="font-bold text-slate-500" style={{ fontSize: 13 }}>{getWareki(displayDate)}</span>{displayDate.getMonth() + 1}月{displayDate.getDate()}日<span style={{ color: getDayColor(displayDate) }}>({dayNamesShort[displayDate.getDay()]})</span>
+            </span>
+            <span className="font-black text-slate-900 leading-none tabular-nums shrink-0" style={{ fontSize: 27, letterSpacing: '-.02em' }}>{currentTime}</span>
+            {(() => { const g0 = garbages[0]; const nm = g0 ? g0.name : '回収なし'; const bg = g0 ? garbHex(g0) : '#64748b'; return (
+              <div onClick={() => setGarbTextMode(m => !m)} title="タップで表示切替（イラスト／文字）" className={`shrink-0 rounded-lg flex items-center justify-center text-center cursor-pointer active:opacity-70${garbTextMode ? ' text-white font-bold leading-tight px-0.5' : ''}`} style={{ width: 30, height: 30, backgroundColor: bg, fontSize: garbTextMode ? 8 : undefined }} role={garbTextMode ? undefined : 'img'} aria-label={nm}>{garbTextMode ? nm : garbageIconSvg(nm, bg, 22)}</div>
+            ); })()}
           </div>
 
-          {/* 配達は左カードのタイムラインに統合（旧・配達予定カードは廃止） */}
+          {/* ── 2枚のトグルカード（現金資産⇄予定／固定支出⇄食費）＝1画面・ページ自体はスクロールしない ── */}
+          <div className="flex-1 min-h-0 flex flex-col px-4 pt-2" style={{ gap: 12, paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 86px)' }}>
 
-          {/* ── アニメ放映日 ── ※ SHOW_ANIME で非表示にしている */}
-          {SHOW_ANIME && todaysAnimes.length > 0 && (
-            <div className="px-5 mb-3">
-              <div className="bg-white rounded-2xl px-4 py-3 shadow-sm space-y-2">
-                {todaysAnimes.map(a => {
-                  const isCompleted = completedAnimes.includes(`${a.id}_${getWeekStartStr(targetDateStr)}`);
-                  return (
-                    <div key={a.id} className="flex items-center gap-2">
-                      <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 ${a.platform === 'ABEMA' ? 'bg-black text-white' : 'bg-blue-600 text-white'}`}>
-                        {a.platform === 'ABEMA' ? 'A' : 'P'}
-                      </span>
-                      <span
-                        onClick={() => toggleAnimeComplete(a.id, targetDateStr)}
-                        className={`flex-1 text-[15px] font-bold text-slate-900 cursor-pointer active:opacity-60 truncate ${isCompleted ? 'completed-item' : ''}`}
-                        style={{overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis'}}
-                      >{a.title}</span>
-                      <button
-                        onClick={() => { navigator.clipboard && navigator.clipboard.writeText(a.title).then(showCopyToast); }}
-                        className="w-8 h-8 flex items-center justify-center text-slate-400 active:text-slate-600 shrink-0"
-                      >
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}>
-                          <rect x="9" y="9" width="13" height="13" rx="2" ry="2" strokeLinecap="round" strokeLinejoin="round"/>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>
-                        </svg>
-                      </button>
-                    </div>
-                  );
-                })}
+            {/* カード1：現金資産 ⇄ 予定 */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm flex-1 min-h-0 flex flex-col overflow-hidden relative">
+              <div className="shrink-0 flex items-center px-3.5 pt-3 pb-2" style={{ gap: 8 }}>
+                {homeCard1 === 'cash'
+                  ? <span className="font-black tabular-nums leading-none" style={{ fontSize: 24, color: cashBalanceTotalForHome < 0 ? '#ef4444' : '#009BE5' }}>¥{cashBalanceTotalForHome.toLocaleString()}</span>
+                  : <button onClick={() => setShowFilt(s => !s)} className="inline-flex items-center gap-1.5 active:opacity-70" style={{ border: '1.5px solid #e2e8f0', borderRadius: 9, padding: '6px 12px', fontSize: 13, fontWeight: 700, color: '#475569', background: '#fff' }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18l-7 8v6l-4-2v-4z" /></svg>フィルタ</button>}
+                <span className="ml-auto inline-flex shrink-0" style={{ background: '#e9e9eb', borderRadius: 9, padding: 2 }}>
+                  <button onClick={() => setHomeCard1('cash')} style={seg(homeCard1 === 'cash')}>現金資産</button>
+                  <button onClick={() => setHomeCard1('plan')} style={seg(homeCard1 === 'plan')}>予定</button>
+                </span>
               </div>
-            </div>
-          )}
-
-          {/* ── クイックバー（本棚・お気に入り・家計簿・今日の食費） ── */}
-          <div className="px-4 shrink-0">
-            <div className="flex items-center justify-around" style={{ background: 'linear-gradient(135deg,#009be5,#0183c2)', borderRadius: 18, padding: '14px 10px', boxShadow: '0 6px 16px rgba(0,155,229,.28)' }}>
-              {QUICK.map(q => (
-                <button key={q.k} onClick={q.on} className="flex-1 flex flex-col items-center gap-1.5 active:opacity-70" aria-label={q.label}>
-                  {q.svg}
-                  <span className="font-extrabold" style={{ fontSize: 12, color: '#eaf6fd' }}>{q.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* ── 複合カード（すべて／予定・買い物／固定支出・荷物／Todo） ── */}
-          <div className="flex-1 min-h-0 px-4 pt-2.5" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 86px)' }}>
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm h-full flex flex-col overflow-hidden">
-              <div className="p-2 shrink-0">
-                <div className="flex" style={{ background: '#f1f5f9', borderRadius: 12, padding: 3, gap: 2 }}>
-                  {SCHED_TABS.map(([k, label]) => (
-                    <button key={k} onClick={() => setSchedTab(k)} className="flex-1 active:opacity-70" style={{ border: 0, borderRadius: 9, padding: '9px 2px', fontSize: 11.5, fontWeight: 800, whiteSpace: 'nowrap', letterSpacing: '-.02em', background: schedTab === k ? '#fff' : 'transparent', color: schedTab === k ? '#009be5' : '#64748b', boxShadow: schedTab === k ? '0 1px 3px rgba(15,23,42,.12)' : 'none' }}>{label}</button>
+              {homeCard1 === 'plan' && showFilt && (
+                <div className="absolute z-30 bg-white" style={{ top: 48, left: 12, border: '1px solid #e2e8f0', borderRadius: 12, boxShadow: '0 10px 30px rgba(0,0,0,.16)', padding: 8, width: 180 }}>
+                  {[['plan', '予定'], ['shopping', '買い物'], ['deliv', '荷物'], ['todo', 'ToDo']].map(([k, label]) => (
+                    <div key={k} onClick={() => setHomeFilt(f => ({ ...f, [k]: !f[k] }))} className="flex items-center gap-2.5 cursor-pointer active:opacity-70" style={{ padding: '7px 8px', borderRadius: 8, fontSize: 14, fontWeight: 600 }}>
+                      <span className="flex items-center justify-center shrink-0" style={{ width: 20, height: 20, borderRadius: 6, background: homeFilt[k] ? '#009be5' : '#fff', border: homeFilt[k] ? 'none' : '2px solid #cbd5e1' }}>{homeFilt[k] && <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round"><path d="M5 13l4 4L19 7" /></svg>}</span>{label}
+                    </div>
                   ))}
                 </div>
-              </div>
-              <div className="flex-1 overflow-y-auto no-bounce allow-scroll px-3 pb-2">
-                {schedTab === 'all' && (<>
-                  {todayExpenses.some(e => !completedExpenses.includes(e.id)) && (<>{secLbl('今日の固定支出')}{renderFixed()}{hr()}</>)}
-                  {(planShopItems.length + delivItems.length) > 0 && (<>{secLbl('予定・買い物・荷物')}{renderTL([...planShopItems, ...delivItems])}</>)}
-                  {todoItems.length > 0 && (<>{hr()}{secLbl('ToDo')}{renderTodo()}</>)}
+              )}
+              <div className="flex-1 min-h-0 overflow-y-auto no-bounce allow-scroll px-3.5 pb-3">
+                {homeCard1 === 'cash' ? (<>
+                  <div className="flex items-center" style={{ gap: 9, padding: '0 0 4px', fontSize: 10, fontWeight: 700, color: '#94a3b8' }}>
+                    <span style={{ width: 27, flex: 'none' }} /><span className="flex-1 text-right">現在の残金</span><span className="flex-1 text-right">固定費引後</span>
+                  </div>
+                  {cashAccountsForHome.map(acc => {
+                    const bal = getBalanceForHome(acc.label, safeCashAssetsForHome[acc.id]);
+                    const hasBalance = acc.id !== 'yo';
+                    return (
+                      <div key={acc.id} className="flex items-center" style={{ gap: 9, padding: '3px 0', borderTop: '1px solid #f4f6f9' }}>
+                        <span className={`shrink-0 flex items-center justify-center font-black ${acc.label === 'Ⅲ' ? 'border border-slate-900' : ''}`} style={{ width: 27, height: 27, borderRadius: 7, fontSize: 11, backgroundColor: acc.color, color: acc.label === 'Ⅲ' ? '#333333' : '#ffffff' }}>{acc.label}</span>
+                        <div className="flex-1 flex items-center justify-end" style={{ gap: 2, borderBottom: '1.5px solid #cbd5e1', padding: '4px 2px' }}>
+                          <span style={{ color: '#94a3b8', fontWeight: 700, fontSize: 12 }}>¥</span>
+                          <input type="text" inputMode="numeric" value={safeCashAssetsForHome[acc.id] == 0 || safeCashAssetsForHome[acc.id] === '' || safeCashAssetsForHome[acc.id] === undefined ? '' : Number(safeCashAssetsForHome[acc.id]).toLocaleString()} onKeyDown={(e) => amountKeyDown(e, (raw) => setCashAssets({ ...safeCashAssetsForHome, [acc.id]: raw }))} onChange={(e) => setCashAssets({ ...safeCashAssetsForHome, [acc.id]: stripAmount(e.target.value) })} placeholder="0" className="w-full text-right font-black tabular-nums bg-transparent focus:outline-none text-slate-900 placeholder-slate-300" style={{ fontSize: 14 }} />
+                        </div>
+                        <div className="flex-1 flex items-center justify-end" style={{ gap: 2, padding: '4px 2px', visibility: hasBalance ? 'visible' : 'hidden' }}>
+                          <span style={{ color: '#94a3b8', fontWeight: 700, fontSize: 12 }}>¥</span>
+                          <span className="font-black tabular-nums" style={{ fontSize: 14, color: bal < 0 ? '#ef4444' : '#334155' }}>{bal.toLocaleString()}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </>) : (<>
+                  {renderTL([...(homeFilt.plan ? planShopItems.filter(i => i.kind === 'plan') : []), ...(homeFilt.shopping ? planShopItems.filter(i => i.kind === 'shopping') : []), ...(homeFilt.deliv ? delivItems : [])])}
+                  {homeFilt.todo && todoItems.length > 0 && <div style={{ height: 1, background: '#e2e8f0', margin: '11px 0' }} />}
+                  {homeFilt.todo && todoItems.length > 0 && (
+                    <div className="flex flex-wrap" style={{ gap: 8 }}>
+                      {todoItems.map(t => { const ps = PRIORITY_STYLE[t.priority] || PRIORITY_STYLE.C; return (
+                        <span key={t.id} onClick={() => setEditingTodo(t)} className="font-black cursor-pointer active:opacity-70" style={{ fontSize: 13, padding: '7px 12px', borderRadius: 10, backgroundColor: ps.bg, color: ps.bar }}>{t.priority} {t.text}</span>
+                      ); })}
+                    </div>
+                  )}
                   {addBtn}
                 </>)}
-                {schedTab === 'plan' && (<>{renderTL(planShopItems)}{addBtn}</>)}
-                {schedTab === 'fixdeliv' && (<>
-                  {todayExpenses.some(e => !completedExpenses.includes(e.id)) && (<>{secLbl('今日の固定支出')}{renderFixed()}{hr()}</>)}
-                  {secLbl('荷物')}{renderTL(delivItems)}{addBtn}
-                </>)}
-                {schedTab === 'todo' && (<>{renderTodo()}{addBtn}</>)}
               </div>
             </div>
+
+            {/* カード2：固定支出 ⇄ 食費 */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm shrink-0 flex flex-col overflow-hidden" style={{ height: 184 }}>
+              <div className="shrink-0 flex items-center px-3.5 pt-3 pb-1.5" style={{ gap: 8 }}>
+                <span className="font-black leading-none" style={{ fontSize: 22, color: '#009BE5' }}>今日</span>
+                <span className="ml-auto inline-flex shrink-0" style={{ background: '#e9e9eb', borderRadius: 9, padding: 2 }}>
+                  <button onClick={() => setHomeCard2('fixed')} style={seg(homeCard2 === 'fixed')}>固定支出</button>
+                  <button onClick={() => setHomeCard2('food')} style={seg(homeCard2 === 'food')}>食費</button>
+                </span>
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto no-bounce allow-scroll px-3.5 pb-3">
+                {homeCard2 === 'fixed' ? (
+                  todayExpenses.some(e => !completedExpenses.includes(e.id)) ? renderFixed() : <div className="text-center text-slate-400 font-bold py-5" style={{ fontSize: 13 }}>本日の固定支出はありません</div>
+                ) : (() => {
+                  const budget = Number((currentFoodBudget && currentFoodBudget.amount) || 0);
+                  const spent = Number((monthlySpents && monthlySpents.food) || 0);
+                  const pct = budget > 0 ? Math.min(100, Math.round((spent / budget) * 100)) : 0;
+                  const remainPct = budget > 0 ? (budget - spent) / budget : 0;
+                  const barCol = remainPct >= 0.35 ? '#0FBD15' : remainPct >= 0.21 ? '#eab308' : '#ef4444';
+                  const addFood = () => { const a = Number(foodAmt); if (!a || a <= 0) return; handleAddData({ amount: a, category: foodKind, itemName: '', accountLabel: '', timing: '今日', day: displayDate.getDate(), yearMonth: `${displayDate.getFullYear()}年${displayDate.getMonth() + 1}月` }); setFoodAmt(''); };
+                  return (<div className="flex flex-col h-full justify-evenly">
+                    <div>
+                      <div className="flex items-center mb-1.5"><span className="ml-auto font-black tabular-nums" style={{ fontSize: 15, color: '#334155' }}>{spent.toLocaleString()} / {budget.toLocaleString()}円</span></div>
+                      <div style={{ height: 12, background: '#eef2f6', borderRadius: 999, overflow: 'hidden' }}><div style={{ height: '100%', width: pct + '%', background: barCol, borderRadius: 999 }} /></div>
+                    </div>
+                    <div className="flex items-center" style={{ gap: 7 }}>
+                      <div className="flex-1 min-w-0 flex items-center" style={{ gap: 6, borderBottom: '1.5px solid #cbd5e1', padding: '7px 2px' }}>
+                        <span style={{ color: '#94a3b8', fontWeight: 700 }}>¥</span>
+                        <input type="text" inputMode="numeric" value={foodAmt === '' ? '' : Number(foodAmt).toLocaleString()} onKeyDown={(e) => amountKeyDown(e, setFoodAmt)} onChange={(e) => setFoodAmt(stripAmount(e.target.value))} placeholder="金額を入力" className="w-full min-w-0 font-bold bg-transparent focus:outline-none text-slate-900 placeholder-slate-300" style={{ fontSize: 15 }} />
+                      </div>
+                      <span className="inline-flex shrink-0" style={{ background: '#e9e9eb', borderRadius: 9, padding: 2 }}>
+                        <button onClick={() => setFoodKind('外食')} style={{ ...seg(foodKind === '外食'), padding: '5px 11px' }}>外食</button>
+                        <button onClick={() => setFoodKind('自炊')} style={{ ...seg(foodKind === '自炊'), padding: '5px 11px' }}>自炊</button>
+                      </span>
+                      <button onClick={addFood} className="shrink-0 text-white font-black active:opacity-80" style={{ background: '#009be5', border: 'none', borderRadius: 10, padding: '0 14px', height: 38, fontSize: 14 }}>追加</button>
+                    </div>
+                  </div>);
+                })()}
+              </div>
+            </div>
+
           </div>
 
           {/* 予定が何もない日の「予定はありません」表示は非表示（ユーザー要望により削除） */}
@@ -1394,6 +1404,7 @@
                 updateScheduleField('todos', exists ? list.map(t => t.id === item.id ? item : t) : [...list, item]);
               }}
               onSaveDelivery={(d) => { updateScheduleField('deliveries', [...(deliveries || []), d]); }}
+              onDelete={editingTodo ? () => { if (!window.confirm('削除しますか？')) return; updateScheduleField('todos', (scheduleData?.todos || []).filter(t => t.id !== editingTodo.id)); setShowTodoModal(false); setEditingTodo(null); } : undefined}
               onClose={() => { setShowTodoModal(false); setEditingTodo(null); }}
             />
           )}
@@ -5544,7 +5555,7 @@
       }
 
       const renderContent = () => {
-        return <ScheduleTab scheduleData={scheduleData} updateScheduleField={updateScheduleField} expenses={expenses} handleAddData={handleAddData} currentYearMonth={currentYearMonth} todayDay={todayDay} scheduleDatePrev={scheduleDatePrev} scheduleDateNext={scheduleDateNext} showDeliveryModalGlobal={showDeliveryModalGlobal} onDeliveryModalClose={() => setShowDeliveryModalGlobal(false)} fixedCosts={fixedCosts} utilityPaid={utilityPaid} displayDate={displayDate} setDisplayDate={setDisplayDate} currentElectricBudget={currentElectricBudget} currentGasBudget={currentGasBudget} monthlySpents={monthlySpents} toggleUtilityPaid={toggleUtilityPaid} dailyBalance={dailyBalance} setDailyBalance={setDailyBalance} cashAccountsForHome={cashAccountsForHome} getBalanceForHome={getBalanceForHome} safeCashAssetsForHome={safeCashAssetsForHome} cashBalanceTotalForHome={cashBalanceTotalForHome} onOpenKakeibo={() => { setShowKakeiboPage(true); setKakeiboSubPage(null); }} onOpenBookshelf={() => { setShowBookshelf(true); setBookshelfDetailId(null); }} onOpenWishlist={() => { setShowWishlist(true); setShowBookshelf(false); }} onOpenFood={() => setShowQuickExpense(true)} toggleFixedPaid={toggleFixedPaid} setCashAssets={setCashAssets} />;
+        return <ScheduleTab scheduleData={scheduleData} updateScheduleField={updateScheduleField} expenses={expenses} handleAddData={handleAddData} currentYearMonth={currentYearMonth} todayDay={todayDay} scheduleDatePrev={scheduleDatePrev} scheduleDateNext={scheduleDateNext} showDeliveryModalGlobal={showDeliveryModalGlobal} onDeliveryModalClose={() => setShowDeliveryModalGlobal(false)} fixedCosts={fixedCosts} utilityPaid={utilityPaid} displayDate={displayDate} setDisplayDate={setDisplayDate} currentElectricBudget={currentElectricBudget} currentGasBudget={currentGasBudget} currentFoodBudget={currentFoodBudget} monthlySpents={monthlySpents} toggleUtilityPaid={toggleUtilityPaid} dailyBalance={dailyBalance} setDailyBalance={setDailyBalance} cashAccountsForHome={cashAccountsForHome} getBalanceForHome={getBalanceForHome} safeCashAssetsForHome={safeCashAssetsForHome} cashBalanceTotalForHome={cashBalanceTotalForHome} onOpenKakeibo={() => { setShowKakeiboPage(true); setKakeiboSubPage(null); }} onOpenBookshelf={() => { setShowBookshelf(true); setBookshelfDetailId(null); }} onOpenWishlist={() => { setShowWishlist(true); setShowBookshelf(false); }} onOpenFood={() => setShowQuickExpense(true)} toggleFixedPaid={toggleFixedPaid} setCashAssets={setCashAssets} />;
       };
 
       const renderKakeiboContent = () => {
@@ -5568,22 +5579,29 @@
           {/* ── タブバー: 各アイコンを独立した丸アイコンで表示（日付矢印は矢印単体・丸なし） ── */}
           <nav className="fixed bottom-0 w-full max-w-[100vw] z-50" style={{fontFamily: '-apple-system, "Helvetica Neue", Arial, sans-serif', paddingBottom: 'env(safe-area-inset-bottom, 12px)', backgroundColor: '#ffffff', borderTop: '1px solid #eef1f5', boxShadow: '0 -1px 10px rgba(0,0,0,0.05)'}}>
             {/* ── 最下部ナビ：前日・リロード・ホーム・ギア・翌日（アイコンのみ／中央ホームはブルーの浮き出し円） ── */}
-            <div className="flex items-end justify-between px-4 pt-2" style={{ paddingBottom: 2 }}>
+            <div className="flex items-end justify-between px-3 pt-2" style={{ paddingBottom: 2 }}>
               <button onClick={() => setDisplayDate(d => { const n = new Date(d); n.setDate(n.getDate()-1); return n; })} className="flex-1 flex items-center justify-center active:opacity-50" style={{ color: '#9aa0ab', height: 30 }} aria-label="前日">
-                <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
               </button>
               <button onClick={() => window.location.reload()} className="flex-1 flex items-center justify-center active:opacity-50" style={{ color: '#9aa0ab', height: 30 }} aria-label="再読み込み">
-                <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M20 12a8 8 0 1 1-2.35-5.65"/><path d="M20 4v5h-5"/></svg>
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M20 12a8 8 0 1 1-2.35-5.65"/><path d="M20 4v5h-5"/></svg>
+              </button>
+              <button onClick={() => { setShowBookshelf(true); setBookshelfDetailId(null); }} className="flex-1 flex items-center justify-center active:opacity-50" style={{ color: '#9aa0ab', height: 30 }} aria-label="本棚">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z"/><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z"/></svg>
               </button>
               <button onClick={() => { setShowKakeiboPage(false); setShowBookshelf(false); setShowWishlist(false); resetToToday(); }} className="flex-1 flex items-center justify-center active:opacity-80" aria-label="ホーム">
                 <span className="flex items-center justify-center" style={{ width: 62, height: 62, borderRadius: '50%', background: 'linear-gradient(135deg,#009be5,#0183c2)', boxShadow: '0 8px 18px rgba(0,155,229,.42)', color: '#fff', marginTop: -26 }}>
                   <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round"><path d="M3 10.5l9-7 9 7"/><path d="M5.5 9.5V20a1 1 0 001 1h11a1 1 0 001-1V9.5"/></svg>
                 </span>
               </button>
-              {/* 【依頼書④】ギア（設定）ボタンは撤去。他4ボタンの位置を保つため同じ幅の空きを残す。設定メニューのコードは残すが入口がなくなり開けない。 */}
-              <div className="flex-1" style={{ height: 30 }} aria-hidden="true" />
+              <button onClick={() => { setShowWishlist(true); setShowBookshelf(false); }} className="flex-1 flex items-center justify-center active:opacity-50" style={{ color: '#9aa0ab', height: 30 }} aria-label="お気に入り">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              </button>
+              <button onClick={() => { setShowKakeiboPage(true); setKakeiboSubPage(null); }} className="flex-1 flex items-center justify-center active:opacity-50" style={{ color: '#9aa0ab', height: 30 }} aria-label="家計簿">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M3 7a2 2 0 012-2h12.5A1.5 1.5 0 0119 6.5V7"/><path d="M3 7v10a2 2 0 002 2h14a1 1 0 001-1v-9a1 1 0 00-1-1H5"/><circle cx="16.5" cy="12.5" r="1.3" fill="currentColor" stroke="none"/></svg>
+              </button>
               <button onClick={() => setDisplayDate(d => { const n = new Date(d); n.setDate(n.getDate()+1); return n; })} className="flex-1 flex items-center justify-center active:opacity-50" style={{ color: '#9aa0ab', height: 30 }} aria-label="翌日">
-                <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6"/></svg>
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M9 6l6 6-6 6"/></svg>
               </button>
             </div>
             <div className="flex items-center justify-evenly pt-3 pb-2" style={{ display: 'none' }}>

@@ -1106,7 +1106,7 @@
       const orderTL = (arr) => { const tm = s => { if (!s || s === '指定なし') return -1; const m = (s || '').match(/(\d+):(\d+)/); return m ? (+m[1]) * 60 + (+m[2]) : -1; }; return [...arr].sort((a, b) => tm(a.time) - tm(b.time)); };
       const planShopItems = todaysTodos.filter(t => t.kind === 'plan' || t.kind === 'shopping').map(t => ({
         key: 't' + t.id, kind: t.kind, item: t,
-        time: fmtHM((t.start || t.end) ? `${t.start || ''}${t.end ? '〜' + t.end : ''}` : ''),
+        time: (t.start || t.end) ? fmtHM(`${t.start || ''}${t.end ? '〜' + t.end : ''}`) : '指定なし',
         title: t.text, place: t.place, checklist: t.kind === 'shopping' ? (t.checklist || []) : null,
       }));
       const todoItems = todaysTodos.filter(t => t.kind === 'todo');
@@ -1131,7 +1131,9 @@
               <span className="font-bold" style={{ fontSize: 13, color: c.checked ? '#94a3b8' : '#0f172a', textDecoration: c.checked ? 'line-through' : 'none' }}>{c.text}</span>
             </div>));
           const hasBelow = below.length > 0;
-          const gutter = (it.time || '').split('〜').map((s, j) => j ? '〜' + s : s);
+          // 開始〜終了（両方あり）は2行で「A〜」「B」（〜は1行目末尾）。それ以外（指定なし／9:30／〜15:00）は1行。
+          const _tp = (it.time || '').split('〜');
+          const gutter = (_tp.length === 2 && _tp[0] && _tp[1]) ? [_tp[0] + '〜', _tp[1]] : [it.time || ''];
           return (
             <React.Fragment key={it.key}>
               <div className="flex" style={{ gap: 7 }}>
@@ -1178,7 +1180,7 @@
         const ps = PRIORITY_STYLE[t.priority] || PRIORITY_STYLE.C;
         return (
           <div key={t.id} className="flex items-center gap-2.5 px-3 py-2.5" style={{ backgroundColor: ps.bg, borderRadius: 12, marginBottom: 8 }}>
-            <span onClick={() => deleteTodo(t.id)} className="shrink-0 rounded-full border-2 border-slate-400 cursor-pointer active:opacity-60" style={{ width: 20, height: 20, boxSizing: 'border-box' }} aria-label="削除" />
+            <span onClick={() => deleteTodo(t.id)} className="shrink-0 rounded-full border-2 border-slate-400 cursor-pointer active:opacity-60" style={{ width: 18, height: 18, boxSizing: 'border-box' }} aria-label="削除" />
             <span onClick={() => setEditingTodo(t)} className="flex-1 min-w-0 font-bold text-slate-900 cursor-pointer active:opacity-70" style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.text}</span>
           </div>
         );
@@ -1314,14 +1316,14 @@
               </div>
               <div className="flex-1 overflow-y-auto no-bounce allow-scroll px-3 pb-2">
                 {schedTab === 'all' && (<>
-                  {todayExpenses.some(e => !completedExpenses.includes(e.id)) && (<>{secLbl('固定支出')}{renderFixed()}{hr()}</>)}
+                  {todayExpenses.some(e => !completedExpenses.includes(e.id)) && (<>{secLbl('今日の固定支出')}{renderFixed()}{hr()}</>)}
                   {(planShopItems.length + delivItems.length) > 0 && (<>{secLbl('予定・買い物・荷物')}{renderTL([...planShopItems, ...delivItems])}</>)}
                   {todoItems.length > 0 && (<>{hr()}{secLbl('ToDo')}{renderTodo()}</>)}
                   {addBtn}
                 </>)}
                 {schedTab === 'plan' && (<>{renderTL(planShopItems)}{addBtn}</>)}
                 {schedTab === 'fixdeliv' && (<>
-                  {todayExpenses.some(e => !completedExpenses.includes(e.id)) && (<>{secLbl('固定支出')}{renderFixed()}{hr()}</>)}
+                  {todayExpenses.some(e => !completedExpenses.includes(e.id)) && (<>{secLbl('今日の固定支出')}{renderFixed()}{hr()}</>)}
                   {secLbl('荷物')}{renderTL(delivItems)}{addBtn}
                 </>)}
                 {schedTab === 'todo' && (<>{renderTodo()}{addBtn}</>)}

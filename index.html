@@ -928,6 +928,7 @@
         updateScheduleField('todos', next);
       };
       const deleteTodo = (id) => {
+        if (!window.confirm('削除しますか？')) return;
         updateScheduleField('todos', (scheduleData?.todos || []).filter(t => t.id !== id));
       };
       // 【v7】予定(plan)は繰り越さない：日付が変わったら過去日付の予定を自動削除（Claude側で統一）。
@@ -1026,6 +1027,7 @@
       const showAddToast = () => window.showAddToast();
 
       const deleteDelivery = (id) => {
+        if (!window.confirm('削除しますか？')) return;
         const updated = deliveries.filter(d => d.id !== id);
         updateScheduleField('deliveries', updated);
       };
@@ -1077,6 +1079,8 @@
       // これで左カードは必ず右ボタンの底辺で終わり、その内側だけがスクロールする（flexの高さ連鎖が端末で効かない問題の確実な回避）。
       const rightColRef = useRef(null);
       const [leftCardH, setLeftCardH] = useState(null);
+      // ゴミ種別アイコン：タップでイラスト⇔テキスト表示を切り替え（既定＝イラスト）
+      const [garbTextMode, setGarbTextMode] = useState(false);
       React.useLayoutEffect(() => {
         const rc = rightColRef.current;
         if (!rc) return;
@@ -1256,7 +1260,7 @@
               <div className="flex items-stretch">
                 <div className="flex items-center shrink-0">
                   {(() => { const g0 = garbages[0]; const nm = g0 ? g0.name : '回収なし'; const bg = g0 ? garbHex(g0) : '#64748b'; return (
-                    <div className="rounded-xl flex items-center justify-center" style={{width: 52, height: 52, backgroundColor: bg}} role="img" aria-label={nm}>{garbageIconSvg(nm, bg)}</div>
+                    <div onClick={() => setGarbTextMode(m => !m)} title="タップで表示切替（イラスト／文字）" className={`rounded-xl flex items-center justify-center text-center cursor-pointer active:opacity-70${garbTextMode ? ' text-white font-bold leading-tight px-1' : ''}`} style={{width: 52, height: 52, backgroundColor: bg, fontSize: garbTextMode ? 11 : undefined}} role={garbTextMode ? undefined : 'img'} aria-label={nm}>{garbTextMode ? nm : garbageIconSvg(nm, bg)}</div>
                   ); })()}
                 </div>
                 <div className="flex items-center justify-center px-2 flex-1 min-w-0">
@@ -1756,6 +1760,7 @@
       };
 
       const handleDelete = () => {
+        if (!window.confirm('削除しますか？')) return;
         onSave(deliveries.filter(d => d.id !== editDelivery.id));
         onClose();
       };
@@ -4003,6 +4008,7 @@
       };
 
       const deleteDetail = async (d) => {
+        if (!window.confirm('この画像を削除しますか？')) return;
         // 先にローカルから取り除き、書き込み完了を待たない
         setDetails(prev => prev.filter(x => x.id !== d.id));
         try {
@@ -5171,7 +5177,7 @@
         showAddToast();
       };
 
-      const handleDeleteFixed = (id) => setFixedCosts(fixedCosts.filter(cost => cost.id !== id));
+      const handleDeleteFixed = (id) => { if (!window.confirm('削除しますか？')) return; setFixedCosts(fixedCosts.filter(cost => cost.id !== id)); };
       const handleDeleteExpense = (id) => {
         const e = expenses.find(x => x.id === id);
         setExpenses(expenses.filter(expense => expense.id !== id));

@@ -1201,7 +1201,7 @@
           const openEdit = () => { if (isDeliv) { setEditDelivery(it.deliv); setShowDeliveryModal(true); } else { setEditingTodo(it.item); } };
           const below = [];
           if (it.place) below.push(<div key="p" className="font-bold leading-snug truncate" style={{ fontSize: 13, color: '#0284c7' }} onClick={openEdit}>{it.place}</div>);
-          if (isDeliv && it.statusAt) below.push(<div key="s" className="text-slate-400 font-bold tabular-nums" style={{ fontSize: 12 }} onClick={openEdit}>（{fmtHM(it.statusAt)} 時点）</div>);
+          if (isDeliv && it.statusAt) below.push(<div key="s" className="text-slate-400 font-bold" style={{ fontSize: 12 }} onClick={openEdit}>（{fmtHM(it.statusAt)} 時点）</div>);
           if (it.checklist && it.checklist.length) it.checklist.forEach((c, ci) => below.push(
             <div key={'c' + ci} onClick={() => toggleChecklistItem(it.item.id, ci)} className="flex items-center gap-2 cursor-pointer active:opacity-70" style={{ marginTop: 6 }}>
               <span className="shrink-0 rounded-full" style={{ width: 18, height: 18, border: '2px solid #94a3b8', boxSizing: 'border-box' }} />
@@ -1214,7 +1214,7 @@
           return (
             <React.Fragment key={it.key}>
               <div className="flex" style={{ gap: 7 }}>
-                <span className="shrink-0 flex flex-col items-end justify-center text-right font-bold text-slate-500 tabular-nums" style={{ width: 56, fontSize: 12.5, lineHeight: 1.25 }}>{gutter.map((g, gi) => <span key={gi}>{g}</span>)}</span>
+                <span className="shrink-0 flex flex-col items-end justify-center text-right font-bold text-slate-500" style={{ width: 56, fontSize: 12.5, lineHeight: 1.25 }}>{gutter.map((g, gi) => <span key={gi}>{g}</span>)}</span>
                 <span className="shrink-0 flex flex-col items-center" style={{ width: 16 }}>
                   <span style={{ width: 1, background: '#e2e8f0', flex: 1, minHeight: 5, visibility: first ? 'hidden' : 'visible' }} />
                   <span className="rounded-full shrink-0" style={{ width: 11, height: 11, margin: '1px 0', backgroundColor: dot }} />
@@ -1249,7 +1249,7 @@
           <div key={e.id} onClick={() => { setCompletedExpenses(prev => prev.includes(e.id) ? prev : [...prev, e.id]); e.type === 'utility' ? toggleUtilityPaid(e.category, displayYM) : toggleFixedPaid(e.id, displayYM); }} className="flex items-center gap-2.5 cursor-pointer active:opacity-60" style={{ padding: '5px 0' }}>
             {acc && <span className={`shrink-0 flex items-center justify-center font-black ${acc === 'Ⅲ' ? 'border border-slate-900' : ''}`} style={{ width: 24, height: 24, borderRadius: 8, fontSize: 11, backgroundColor: bg, color: txt }}>{acc}</span>}
             <span className="flex-1 min-w-0 truncate text-left font-bold text-slate-800" style={{ fontSize: 14 }}>{e.name || e.category}</span>
-            <span className="shrink-0 font-bold text-slate-800 tabular-nums" style={{ fontSize: 14 }}>¥{e.amount.toLocaleString()}</span>
+            <span className="shrink-0 font-bold text-slate-800" style={{ fontSize: 14 }}>¥{e.amount.toLocaleString()}</span>
           </div>
         );
       });
@@ -1289,7 +1289,7 @@
             <span className="flex-1 min-w-0 font-black text-slate-900 leading-none whitespace-nowrap truncate" style={{ fontSize: 17 }}>
               <span className="font-bold text-slate-500" style={{ fontSize: 13 }}>{getWareki(displayDate)}</span>{displayDate.getMonth() + 1}月{displayDate.getDate()}日<span style={{ color: getDayColor(displayDate) }}>({dayNamesShort[displayDate.getDay()]})</span>
             </span>
-            <span className="font-black text-slate-900 leading-none tabular-nums shrink-0" style={{ fontSize: 27, letterSpacing: '-.02em' }}>{currentTime}</span>
+            <span className="font-black text-slate-900 leading-none shrink-0" style={{ fontSize: 27, letterSpacing: '-.02em' }}>{currentTime}</span>
             {(() => { const g0 = garbages[0]; const nm = g0 ? g0.name : '回収なし'; const bg = g0 ? garbHex(g0) : '#64748b'; return (
               <div onClick={() => setGarbTextMode(m => !m)} title="タップで表示切替（イラスト／文字）" className={`shrink-0 rounded-lg flex items-center justify-center text-center cursor-pointer active:opacity-70${garbTextMode ? ' text-white font-bold leading-tight px-0.5' : ''}`} style={{ width: 30, height: 30, backgroundColor: bg, fontSize: garbTextMode ? 8 : undefined }} role={garbTextMode ? undefined : 'img'} aria-label={nm}>{garbTextMode ? nm : garbageIconSvg(nm, bg, 22)}</div>
             ); })()}
@@ -1302,7 +1302,7 @@
             <div className="bg-white rounded-2xl shadow-sm flex-1 min-h-0 flex flex-col overflow-hidden relative" style={{ border: '3px solid #009BE5' }}>
               <div className="shrink-0 flex items-center px-3.5 pt-3 pb-2" style={{ gap: 8 }}>
                 {homeCard1 === 'cash'
-                  ? <span className="font-black tabular-nums leading-none" style={{ fontSize: 24, color: cashBalanceTotalForHome < 0 ? '#ef4444' : '#009BE5' }}>¥{cashBalanceTotalForHome.toLocaleString()}</span>
+                  ? <span className="font-black leading-none" style={{ fontSize: 24, color: cashBalanceTotalForHome < 0 ? '#ef4444' : '#009BE5' }}>¥{cashBalanceTotalForHome.toLocaleString()}</span>
                   : <button onClick={() => setShowFilt(s => !s)} className="inline-flex items-center gap-1.5 active:opacity-70" style={{ border: '1.5px solid #e2e8f0', borderRadius: 9, padding: '6px 12px', fontSize: 13, fontWeight: 700, color: '#475569', background: '#fff' }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18l-7 8v6l-4-2v-4z" /></svg>フィルタ</button>}
                 <span className="ml-auto inline-flex shrink-0" style={{ background: '#e9e9eb', borderRadius: 9, padding: 2 }}>
                   <button onClick={() => setHomeCard1('cash')} style={seg(homeCard1 === 'cash')}>現金資産</button>
@@ -1335,11 +1335,11 @@
                           {/* 入力ガイドの太いグレー下線（¥位置から右端・薄い下線に完全に重ねる） */}
                           <span style={{ position: 'absolute', left: 15, right: 2, bottom: 0, height: 1.5, background: '#cbd5e1' }} />
                           <span style={{ color: '#94a3b8', fontWeight: 700, fontSize: 12, marginLeft: 15, marginRight: 2 }}>¥</span>
-                          <input type="text" inputMode="numeric" value={safeCashAssetsForHome[acc.id] == 0 || safeCashAssetsForHome[acc.id] === '' || safeCashAssetsForHome[acc.id] === undefined ? '' : Number(safeCashAssetsForHome[acc.id]).toLocaleString()} onKeyDown={(e) => amountKeyDown(e, (raw) => setCashAssets({ ...safeCashAssetsForHome, [acc.id]: raw }))} onChange={(e) => setCashAssets({ ...safeCashAssetsForHome, [acc.id]: stripAmount(e.target.value) })} placeholder="0" className="flex-1 min-w-0 text-right font-black tabular-nums bg-transparent focus:outline-none text-slate-900 placeholder-slate-300" style={{ fontSize: 14 }} />
+                          <input type="text" inputMode="numeric" value={safeCashAssetsForHome[acc.id] == 0 || safeCashAssetsForHome[acc.id] === '' || safeCashAssetsForHome[acc.id] === undefined ? '' : Number(safeCashAssetsForHome[acc.id]).toLocaleString()} onKeyDown={(e) => amountKeyDown(e, (raw) => setCashAssets({ ...safeCashAssetsForHome, [acc.id]: raw }))} onChange={(e) => setCashAssets({ ...safeCashAssetsForHome, [acc.id]: stripAmount(e.target.value) })} placeholder="0" className="flex-1 min-w-0 text-right font-black bg-transparent focus:outline-none text-slate-900 placeholder-slate-300" style={{ fontSize: 14 }} />
                         </div>
                         <div className="flex-1 min-w-0 flex items-center" style={{ padding: '4px 2px', visibility: hasBalance ? 'visible' : 'hidden' }}>
                           <span style={{ color: '#94a3b8', fontWeight: 700, fontSize: 12, marginLeft: 15, marginRight: 2 }}>¥</span>
-                          <span className="flex-1 min-w-0 text-right font-black tabular-nums" style={{ fontSize: 14, color: bal < 0 ? '#ef4444' : '#334155' }}>{bal.toLocaleString()}</span>
+                          <span className="flex-1 min-w-0 text-right font-black" style={{ fontSize: 14, color: bal < 0 ? '#ef4444' : '#334155' }}>{bal.toLocaleString()}</span>
                         </div>
                       </div>
                     );
@@ -1375,7 +1375,7 @@
                   const addFood = () => { const a = Number(foodAmt); if (!a || a <= 0) return; handleAddData({ amount: a, category: foodKind, itemName: '', accountLabel: '', timing: '今日', day: displayDate.getDate(), yearMonth: `${displayDate.getFullYear()}年${displayDate.getMonth() + 1}月` }); setFoodAmt(''); };
                   return (<div className="flex flex-col h-full justify-evenly">
                     <div>
-                      <div className="flex items-center mb-1.5"><span className="ml-auto font-black tabular-nums" style={{ fontSize: 15, color: '#334155' }}>¥{spent.toLocaleString()} / ¥{budget.toLocaleString()}</span></div>
+                      <div className="flex items-center mb-1.5"><span className="ml-auto font-black" style={{ fontSize: 15, color: '#334155' }}>¥{spent.toLocaleString()} / ¥{budget.toLocaleString()}</span></div>
                       <div style={{ height: 12, background: '#eef2f6', borderRadius: 999, overflow: 'hidden' }}><div style={{ height: '100%', width: (remainingRatio * 100) + '%', background: barCol, borderRadius: 999, transition: 'width .2s' }} /></div>
                     </div>
                     <div className="flex items-center" style={{ gap: 8 }}>

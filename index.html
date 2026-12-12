@@ -1192,11 +1192,13 @@
         time: (d.timeSlot && d.timeSlot !== '指定なし') ? fmtHM(d.timeSlot) : '指定なし',
         title: d.remark || '荷物', status: d.status || '発送', statusAt: d.statusAt || '',
       }));
-      // タイムライン1件を描画（点は名称に中央揃え・○なし。場所/補足/小チェックは下段）
+      // タイムライン1件を描画。縦線は各行の高さいっぱいに1本（絶対配置）で描き、隣接行と隙間なく連続させる。
+      // ドットはタイトル中央に重ねる。先頭はドットから下へ、末尾はドットで止める。
       const renderTL = (items) => {
         const arr = orderTL(items);
+        const DOTC = 19; // 行上端からドット中心までの距離（タイトル中央に一致）
         return arr.map((it, i) => {
-          const first = i === 0, last = i === arr.length - 1, isDeliv = it.kind === 'delivery';
+          const first = i === 0, last = i === arr.length - 1, only = first && last, isDeliv = it.kind === 'delivery';
           const dot = isDeliv ? '#f59e0b' : '#009be5';
           const openEdit = () => { if (isDeliv) { setEditDelivery(it.deliv); setShowDeliveryModal(true); } else { setEditingTodo(it.item); } };
           const below = [];
@@ -1212,31 +1214,20 @@
           const _tp = (it.time || '').split('〜');
           const gutter = (_tp.length === 2 && _tp[0] && _tp[1]) ? [_tp[0] + '〜', _tp[1]] : [it.time || ''];
           return (
-            <React.Fragment key={it.key}>
-              <div className="flex" style={{ gap: 7 }}>
-                <span className="shrink-0 flex flex-col items-end justify-center text-right font-bold text-slate-500" style={{ width: 58, fontSize: 13, lineHeight: 1.25 }}>{gutter.map((g, gi) => <span key={gi}>{g}</span>)}</span>
-                <span className="shrink-0 flex flex-col items-center" style={{ width: 16 }}>
-                  <span style={{ width: 1, background: '#e2e8f0', flex: 1, minHeight: 5, visibility: first ? 'hidden' : 'visible' }} />
-                  <span className="rounded-full shrink-0" style={{ width: 11, height: 11, margin: '1px 0', backgroundColor: dot }} />
-                  <span style={{ width: 1, background: '#e2e8f0', flex: 1, minHeight: 5, visibility: (last && !hasBelow) ? 'hidden' : 'visible' }} />
-                </span>
-                <div className="flex-1 min-w-0 flex flex-col justify-center cursor-pointer active:opacity-70" style={{ padding: '7px 0' }} onClick={openEdit}>
-                  <div className="flex items-center flex-wrap" style={{ gap: 2 }}>
-                    <span className="font-bold text-slate-900" style={{ fontSize: 16, lineHeight: 1.35 }}>{it.title}</span>
-                    {isDeliv && <span className="inline-flex items-center font-extrabold" style={{ fontSize: 12, color: '#c2410c', background: '#ffedd5', borderRadius: 999, padding: '1px 9px', marginLeft: 6 }}>{it.status}</span>}
-                  </div>
+            <div key={it.key} className="flex" style={{ gap: 7 }}>
+              <span className="shrink-0 flex flex-col items-end text-right font-bold text-slate-500" style={{ width: 58, fontSize: 13, lineHeight: 1.25, paddingTop: DOTC - 9 }}>{gutter.map((g, gi) => <span key={gi}>{g}</span>)}</span>
+              <span className="shrink-0 relative" style={{ width: 12, alignSelf: 'stretch' }}>
+                {!only && <span style={{ position: 'absolute', left: '50%', width: 2, transform: 'translateX(-50%)', background: '#e2e8f0', top: first ? DOTC : 0, bottom: last ? `calc(100% - ${DOTC}px)` : 0 }} />}
+                <span className="rounded-full" style={{ position: 'absolute', left: '50%', top: DOTC, width: 11, height: 11, transform: 'translate(-50%, -50%)', backgroundColor: dot }} />
+              </span>
+              <div className="flex-1 min-w-0 cursor-pointer active:opacity-70" style={{ paddingTop: 8, paddingBottom: hasBelow ? 9 : 8 }} onClick={openEdit}>
+                <div className="flex items-center flex-wrap" style={{ gap: 2 }}>
+                  <span className="font-bold text-slate-900" style={{ fontSize: 16, lineHeight: 1.35 }}>{it.title}</span>
+                  {isDeliv && <span className="inline-flex items-center font-extrabold" style={{ fontSize: 12, color: '#c2410c', background: '#ffedd5', borderRadius: 999, padding: '1px 9px', marginLeft: 6 }}>{it.status}</span>}
                 </div>
+                {hasBelow && <div style={{ marginTop: 2 }}>{below}</div>}
               </div>
-              {hasBelow && (
-                <div className="flex" style={{ gap: 7 }}>
-                  <span className="shrink-0" style={{ width: 56 }} />
-                  <span className="shrink-0 flex flex-col items-center" style={{ width: 16 }}>
-                    <span style={{ width: 1, background: '#e2e8f0', flex: 1, visibility: last ? 'hidden' : 'visible' }} />
-                  </span>
-                  <div className="flex-1 min-w-0" style={{ marginTop: -5, paddingBottom: 9 }}>{below}</div>
-                </div>
-              )}
-            </React.Fragment>
+            </div>
           );
         });
       };
@@ -1376,16 +1367,28 @@
                     const barCol = remainingPct >= 35 ? '#0FBD15' : remainingPct >= 21 ? '#eab308' : '#ef4444';
                     const addFood = () => { const a = Number(foodAmt); if (!a || a <= 0) return; handleAddData({ amount: a, category: '外食', itemName: '', accountLabel: '', timing: '今日', day: displayDate.getDate(), yearMonth: `${displayDate.getFullYear()}年${displayDate.getMonth() + 1}月` }); setFoodAmt(''); };
                     return (
-                      <div className="flex items-center" style={{ gap: 10 }}>
-                        <div className="flex-1 min-w-0">
-                          <div className="font-black" style={{ fontSize: 16, color: '#334155' }}>¥{spent.toLocaleString()} / ¥{budget.toLocaleString()}</div>
-                          <div style={{ marginTop: 6, height: 12, background: '#eef2f6', borderRadius: 999, overflow: 'hidden' }}><div style={{ height: '100%', width: (remainingRatio * 100) + '%', background: barCol, borderRadius: 999, transition: 'width .2s' }} /></div>
+                      <div>
+                        {/* 行1: 金額（現在の残金列）＋ バー（固定費引後列＝現在の残金の右端から始まる） */}
+                        <div className="flex items-center" style={{ gap: 8 }}>
+                          <div style={{ width: 34, flex: 'none' }} />
+                          <div className="flex-1 min-w-0">
+                            <div className="font-black truncate" style={{ fontSize: 15, color: '#334155' }}>¥{spent.toLocaleString()} / ¥{budget.toLocaleString()}</div>
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div style={{ height: 12, background: '#eef2f6', borderRadius: 999, overflow: 'hidden' }}><div style={{ height: '100%', width: (remainingRatio * 100) + '%', background: barCol, borderRadius: 999, transition: 'width .2s' }} /></div>
+                          </div>
                         </div>
-                        <div className="flex items-center rounded-xl px-3 bg-slate-50 shrink-0" style={{ height: 36, border: '1px solid #e2e8f0', width: 108 }}>
-                          <span className="shrink-0" style={{ color: '#9ca3af', fontSize: 13, marginRight: 2 }}>¥</span>
-                          <input type="text" inputMode="numeric" value={foodAmt === '' ? '' : Number(foodAmt).toLocaleString()} onKeyDown={(e) => amountKeyDown(e, setFoodAmt)} onChange={(e) => setFoodAmt(stripAmount(e.target.value))} placeholder="" className="w-full min-w-0 text-right font-bold bg-transparent focus:outline-none text-slate-800" style={{ fontSize: 15 }} />
+                        {/* 行2: 外食入力（現在の残金列＝左端を上の入力窓に揃える）＋ 追加（右・幅縮小） */}
+                        <div className="flex items-center" style={{ gap: 8, marginTop: 8 }}>
+                          <div style={{ width: 34, flex: 'none' }} />
+                          <div className="flex-1 min-w-0 flex items-center rounded-xl px-3 bg-slate-50" style={{ height: 36, border: '1px solid #e2e8f0' }}>
+                            <span className="shrink-0" style={{ color: '#9ca3af', fontSize: 13, marginRight: 2 }}>¥</span>
+                            <input type="text" inputMode="numeric" value={foodAmt === '' ? '' : Number(foodAmt).toLocaleString()} onKeyDown={(e) => amountKeyDown(e, setFoodAmt)} onChange={(e) => setFoodAmt(stripAmount(e.target.value))} placeholder="" className="w-full min-w-0 text-right font-bold bg-transparent focus:outline-none text-slate-800" style={{ fontSize: 15 }} />
+                          </div>
+                          <div className="flex-1 min-w-0 flex justify-end">
+                            <button onClick={addFood} className="shrink-0 text-white font-black active:opacity-80" style={{ background: '#eab308', border: 'none', borderRadius: 10, padding: '0 14px', height: 36, fontSize: 15 }}>追加</button>
+                          </div>
                         </div>
-                        <button onClick={addFood} className="shrink-0 text-white font-black active:opacity-80" style={{ background: '#eab308', border: 'none', borderRadius: 10, padding: '0 16px', height: 36, fontSize: 15 }}>追加</button>
                       </div>
                     );
                   })()}

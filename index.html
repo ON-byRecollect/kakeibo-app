@@ -1383,10 +1383,10 @@
                       </div>
                     );
                   })()}
-                  <div style={{ marginTop: 10 }}>
+                  <div style={{ marginTop: 10, height: 80, overflow: 'hidden' }}>
                     {(() => {
                       const shown = fixedDueHome.filter(e => !completedExpenses.includes(e.id)).slice(0, 2);
-                      if (!shown.length) return <div className="text-center text-slate-400 font-bold py-3" style={{ fontSize: 14 }}>本日の固定支出はありません</div>;
+                      if (!shown.length) return <div className="h-full flex items-center justify-center text-center text-slate-400 font-bold" style={{ fontSize: 14 }}>本日の固定支出はありません</div>;
                       return shown.map(e => {
                         const bgc = ACC_HEX_HOME[e.accountLabel] || '#8cd2e6';
                         const txt = e.accountLabel === 'Ⅲ' ? '#333333' : '#ffffff';

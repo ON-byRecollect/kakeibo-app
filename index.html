@@ -1358,7 +1358,7 @@
               </div>
               {/* 下部：食費＋固定支出（黄枠） */}
               <div className="bg-white shrink-0 flex flex-col" style={{ borderBottomLeftRadius: 16, borderBottomRightRadius: 16, borderBottom: '3px solid #eab308', borderLeft: '3px solid #eab308', borderRight: '3px solid #eab308' }}>
-                <div className="px-4 pt-3">
+                <div className="px-4 pt-2">
                   {(() => {
                     const budget = Number((currentFoodBudget && currentFoodBudget.amount) || 0);
                     const spent = Number((monthlySpents && monthlySpents.food) || 0);
@@ -1368,14 +1368,15 @@
                     const addFood = () => { const a = Number(foodAmt); if (!a || a <= 0) return; handleAddData({ amount: a, category: '外食', itemName: '', accountLabel: '', timing: '今日', day: displayDate.getDate(), yearMonth: `${displayDate.getFullYear()}年${displayDate.getMonth() + 1}月` }); setFoodAmt(''); };
                     return (
                       <div>
-                        {/* 行1: 金額（現在の残金列）＋ バー（固定費引後列＝現在の残金の右端から始まる） */}
-                        <div className="flex items-center" style={{ gap: 8 }}>
-                          <div style={{ width: 34, flex: 'none' }} />
-                          <div className="flex-1 min-w-0">
-                            <div className="font-black truncate" style={{ fontSize: 15, color: '#334155' }}>¥{spent.toLocaleString()} / ¥{budget.toLocaleString()}</div>
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div style={{ height: 12, background: '#eef2f6', borderRadius: 999, overflow: 'hidden' }}><div style={{ height: '100%', width: (remainingRatio * 100) + '%', background: barCol, borderRadius: 999, transition: 'width .2s' }} /></div>
+                        {/* 行1: 金額（バーの上・右寄せ＝右端をバー右端に揃える）＋ バー（固定費引後列＝現在の残金の右端から始まる） */}
+                        <div>
+                          <div className="font-black text-right truncate" style={{ fontSize: 15, color: '#334155' }}>¥{spent.toLocaleString()} / ¥{budget.toLocaleString()}</div>
+                          <div className="flex items-center" style={{ gap: 8, marginTop: 3 }}>
+                            <div style={{ width: 34, flex: 'none' }} />
+                            <div className="flex-1 min-w-0" />
+                            <div className="flex-1 min-w-0">
+                              <div style={{ height: 12, background: '#eef2f6', borderRadius: 999, overflow: 'hidden' }}><div style={{ height: '100%', width: (remainingRatio * 100) + '%', background: barCol, borderRadius: 999, transition: 'width .2s' }} /></div>
+                            </div>
                           </div>
                         </div>
                         {/* 行2: 外食入力（現在の残金列＝左端を上の入力窓に揃える）＋ 追加（右・幅縮小） */}
@@ -2344,8 +2345,7 @@
         { id: 'ka', label: 'か', color: '#ff6d01' }, 
         { id: 'three', label: 'Ⅲ', color: '#f3f3f3', textColor: '#333333' },
         { id: 'p', label: 'P', color: '#ea4335' },
-        { id: 'ic', label: 'IC', color: '#34a853' }, 
-        { id: 'ac', label: 'ac', color: '#c62828' },
+        { id: 'ic', label: 'IC', color: '#34a853' },
         { id: 'gen', label: '現', color: '#999999' }
       ];
       
@@ -3748,7 +3748,7 @@
     // PC版のように最上部バナーは出さず、ホームへはこのバーで戻る。
     const PageBottomNav = ({ onHome }) => (
       <nav className="shrink-0 w-full" style={{ paddingBottom: 'env(safe-area-inset-bottom, 12px)', backgroundColor: '#ffffff', borderTop: '1px solid #eef1f5', boxShadow: '0 -1px 10px rgba(0,0,0,0.05)' }}>
-        <div className="flex items-end px-3 pt-2" style={{ paddingBottom: 2 }}>
+        <div className="flex items-end px-3 pt-2" style={{ paddingBottom: 2, minHeight: 46 }}>
           <button onClick={onHome} className="flex-1 flex items-center justify-center active:opacity-50" style={{ color: '#64748b', height: 30 }} aria-label="ホーム">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M3 10.5l9-7 9 7"/><path d="M5.5 9.5V20a1 1 0 001 1h11a1 1 0 001-1V9.5"/></svg>
           </button>
@@ -5282,7 +5282,6 @@
         { id: 'three', label: 'Ⅲ', color: ACC_HEX['Ⅲ'] },
         { id: 'p', label: 'P', color: ACC_HEX['P'] },
         { id: 'ic', label: 'IC', color: ACC_HEX['IC'] },
-        { id: 'ac', label: 'ac', color: ACC_HEX['ac'] },
         { id: 'gen', label: '現', color: ACC_HEX['現'] }
       ];
 

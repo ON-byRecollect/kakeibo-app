@@ -1371,7 +1371,7 @@
                         {/* 行：＋（口座アイコン位置34px）／外食入力（現在の残金と同列・可変）／金額＋食費バー（固定費引後と同列・可変・入力窓と同じ高さ34px） */}
                         <div className="flex items-center" style={{ gap: 8 }}>
                           <button onClick={addFood} className="shrink-0 flex items-center justify-center text-white font-black active:opacity-80" style={{ width: 34, height: 34, borderRadius: 10, background: '#eab308', fontSize: 22, lineHeight: 1 }} aria-label="外食を追加">＋</button>
-                          <div className="shrink-0 flex items-center rounded-xl px-3 bg-slate-50" style={{ width: 'calc((100% - 50px) / 2)', height: 34, border: '1px solid #e2e8f0' }}>
+                          <div className="shrink-0 flex items-center rounded-xl px-3" style={{ width: 'calc((100% - 50px) / 2)', height: 34, backgroundColor: '#fef9c3', border: '1px solid #eab308' }}>
                             <span className="shrink-0" style={{ color: '#9ca3af', fontSize: 13, marginRight: 3 }}>¥</span>
                             <input type="text" inputMode="numeric" value={foodAmt === '' ? '' : Number(foodAmt).toLocaleString()} onKeyDown={(e) => amountKeyDown(e, setFoodAmt)} onChange={(e) => setFoodAmt(stripAmount(e.target.value))} placeholder="" className="w-full min-w-0 text-right font-bold bg-transparent focus:outline-none text-slate-800" style={{ fontSize: 14, minWidth: 0 }} />
                           </div>

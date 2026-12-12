@@ -1280,121 +1280,169 @@
       ];
       const SCHED_TABS = [['all', 'すべて'], ['plan', '予定/買い物'], ['fixdeliv', '固定支出/荷物'], ['todo', 'Todo']];
 
+      // 固定支出（ホーム表示用）：今日が支払日＋未払いの期日超過（当月＋前月の繰り越し）。
+      // 繰り越し（古い未払い）を優先し、最大2件を表示。来月分は対象外。
+      const prevYMForHome = (() => { const d = new Date(displayDate.getFullYear(), displayDate.getMonth() - 1, 1); return `${d.getFullYear()}年${d.getMonth() + 1}月`; })();
+      const _lastDayOf = (ym) => { const m = (ym || '').match(/(\d+)年(\d+)月/); return m ? new Date(+m[1], +m[2], 0).getDate() : 31; };
+      const _dnumOf = (dateVal, ym) => dateVal === '月末' ? _lastDayOf(ym) : Number(dateVal);
+      const ACC_HEX_HOME = { '予': '#000000', '松': '#4285f4', '新': '#fbbc04', 'か': '#ff6d01', 'Ⅲ': '#f3f3f3', 'P': '#ea4335', 'IC': '#34a853', '現': '#999999', 'ac': '#c62828' };
+      const fixedDueHome = (() => {
+        const out = [];
+        // 当月：今日が支払日 or 期日超過（未払い）
+        (fixedCosts || []).forEach(c => {
+          if (!isCostVisibleInMonth(c, displayYM)) return;
+          if ((c.paidMonths || []).includes(displayYM)) return;
+          const dn = _dnumOf(c.date, displayYM);
+          if (!isDueOrOverdue(dn)) return;
+          out.push({ id: c.id, accountLabel: c.accountLabel, name: c.name || c.category, amount: c.amount, type: 'fixed', ym: displayYM, isCarry: false, sortKey: 1000 + dn });
+        });
+        // 前月の繰り越し（未払い＝すべて期日超過）
+        (fixedCosts || []).forEach(c => {
+          if (!isCostVisibleInMonth(c, prevYMForHome)) return;
+          if ((c.paidMonths || []).includes(prevYMForHome)) return;
+          out.push({ id: c.id, accountLabel: c.accountLabel, name: c.name || c.category, amount: c.amount, type: 'fixed', ym: prevYMForHome, isCarry: true, sortKey: _dnumOf(c.date, prevYMForHome) });
+        });
+        // 当月の光熱費（電気・ガス）：今日が支払日 or 超過
+        if (currentElectricBudget && !utilityPaid.electric.includes(displayYM)) {
+          const dn = _dnumOf(currentElectricBudget.date, displayYM);
+          if (isDueOrOverdue(dn)) out.push({ id: 'u-e', accountLabel: currentElectricBudget.account, name: '電気', amount: Math.max(0, currentElectricBudget.amount - (monthlySpents?.electric || 0)), type: 'utility', category: 'electric', ym: displayYM, isCarry: false, sortKey: 1000 + dn });
+        }
+        if (currentGasBudget && !utilityPaid.gas.includes(displayYM)) {
+          const dn = _dnumOf(currentGasBudget.date, displayYM);
+          if (isDueOrOverdue(dn)) out.push({ id: 'u-g', accountLabel: currentGasBudget.account, name: 'ガス', amount: Math.max(0, currentGasBudget.amount - (monthlySpents?.gas || 0)), type: 'utility', category: 'gas', ym: displayYM, isCarry: false, sortKey: 1000 + dn });
+        }
+        // 繰り越しを先頭、各群は支払日が古い順
+        out.sort((a, b) => { if (a.isCarry !== b.isCarry) return a.isCarry ? -1 : 1; return a.sortKey - b.sortKey; });
+        return out;
+      })();
+      // カード右上の日付（今日＝表示日。0:00で翌日へ）。両ビュー共通。
+      const dateLabel = (
+        <span className="shrink-0 font-black leading-none" style={{ fontSize: 18 }}>
+          <span className="text-slate-900">{displayDate.getMonth() + 1}月{displayDate.getDate()}日</span>
+          <span style={{ color: getDayColor(displayDate) }}>({dayNamesShort[displayDate.getDay()]})</span>
+        </span>
+      );
+
       return (
         <div className="flex flex-col w-full h-full overflow-hidden" style={{backgroundColor: '#f5f5f7', fontFamily: '-apple-system, "Helvetica Neue", Arial, sans-serif'}}>
 
-          {/* ── 最上部ヘッダー（カードなし・背景直置き）：天気｜日付｜時刻｜ゴミ ── */}
-          <div className="shrink-0 flex items-center" style={{ gap: 10, padding: '0 18px 4px', paddingTop: 'max(92px, calc(env(safe-area-inset-top, 0px) + 64px))' }}>
-            <span className="flex items-center shrink-0" style={{ gap: 6, minHeight: 20 }}>{wxIconKinds.map((k, i) => <span key={i} className="flex">{wxIconSvg(k)}</span>)}</span>
-            <span className="flex-1 min-w-0 font-black text-slate-900 leading-none whitespace-nowrap truncate" style={{ fontSize: 18 }}>
-              <span className="font-bold text-slate-500" style={{ fontSize: 14 }}>{getWareki(displayDate)}</span>{displayDate.getMonth() + 1}月{displayDate.getDate()}日<span style={{ color: getDayColor(displayDate) }}>({dayNamesShort[displayDate.getDay()]})</span>
-            </span>
-            <span className="font-black text-slate-900 leading-none shrink-0" style={{ fontSize: 28, letterSpacing: '-.02em' }}>{currentTime}</span>
-            {(() => { const g0 = garbages[0]; const nm = g0 ? g0.name : '回収なし'; const bg = g0 ? garbHex(g0) : '#64748b'; return (
-              <div onClick={() => setGarbTextMode(m => !m)} title="タップで表示切替（イラスト／文字）" className={`shrink-0 rounded-lg flex items-center justify-center text-center cursor-pointer active:opacity-70${garbTextMode ? ' text-white font-bold leading-tight px-0.5' : ''}`} style={{ width: 30, height: 30, backgroundColor: bg, fontSize: garbTextMode ? 8 : undefined }} role={garbTextMode ? undefined : 'img'} aria-label={nm}>{garbTextMode ? nm : garbageIconSvg(nm, bg, 22)}</div>
-            ); })()}
-          </div>
-
-          {/* ── 2枚のトグルカード（現金資産⇄予定／固定支出⇄食費）＝1画面・ページ自体はスクロールしない ── */}
-          <div className="flex-1 min-h-0 flex flex-col px-4 pt-2" style={{ gap: 12, paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 86px)' }}>
-
-            {/* カード1：現金資産 ⇄ 予定（枠＝現金資産総収支カードと同じブルー） */}
-            <div className="bg-white rounded-2xl shadow-sm flex-1 min-h-0 flex flex-col overflow-hidden relative" style={{ border: '3px solid #009BE5' }}>
-              <div className="shrink-0 flex items-center px-3.5 pt-3 pb-2" style={{ gap: 8 }}>
-                {homeCard1 === 'cash'
-                  ? <span className="font-black leading-none" style={{ fontSize: 30, color: cashBalanceTotalForHome < 0 ? '#ef4444' : '#009BE5' }}>¥{cashBalanceTotalForHome.toLocaleString()}</span>
-                  : <button onClick={() => setShowFilt(s => !s)} className="inline-flex items-center gap-1.5 active:opacity-70" style={{ border: '1.5px solid #e2e8f0', borderRadius: 9, padding: '6px 12px', fontSize: 13, fontWeight: 700, color: '#475569', background: '#fff' }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18l-7 8v6l-4-2v-4z" /></svg>フィルタ</button>}
-                <span className="ml-auto inline-flex shrink-0" style={{ background: '#e9e9eb', borderRadius: 9, padding: 2 }}>
-                  <button onClick={() => setHomeCard1('cash')} style={seg(homeCard1 === 'cash')}>現金資産</button>
-                  <button onClick={() => setHomeCard1('plan')} style={seg(homeCard1 === 'plan')}>予定</button>
-                </span>
-              </div>
-              {homeCard1 === 'plan' && showFilt && (
-                <div className="absolute z-30 bg-white" style={{ top: 48, left: 12, border: '1px solid #e2e8f0', borderRadius: 12, boxShadow: '0 10px 30px rgba(0,0,0,.16)', padding: 8, width: 180 }}>
-                  {[['plan', '予定'], ['shopping', '買い物'], ['deliv', '荷物'], ['todo', 'ToDo']].map(([k, label]) => (
-                    <div key={k} onClick={() => setHomeFilt(f => ({ ...f, [k]: !f[k] }))} className="flex items-center gap-2.5 cursor-pointer active:opacity-70" style={{ padding: '7px 8px', borderRadius: 8, fontSize: 14, fontWeight: 600 }}>
-                      <span className="flex items-center justify-center shrink-0" style={{ width: 20, height: 20, borderRadius: 6, background: homeFilt[k] ? '#009be5' : '#fff', border: homeFilt[k] ? 'none' : '2px solid #cbd5e1' }}>{homeFilt[k] && <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round"><path d="M5 13l4 4L19 7" /></svg>}</span>{label}
-                    </div>
-                  ))}
-                </div>
-              )}
-              <div className="flex-1 min-h-0 overflow-y-auto no-bounce allow-scroll px-3.5 pb-3">
-                {homeCard1 === 'cash' ? (<>
-                  <div className="flex items-center" style={{ gap: 9, padding: '0 0 4px', fontSize: 12, fontWeight: 700, color: '#94a3b8' }}>
-                    <span style={{ width: 28, flex: 'none' }} /><span className="flex-1 text-right">現在の残金</span><span className="flex-1 text-right">固定費引後</span>
+          {homeCard1 === 'cash' ? (
+            /* ── 現金資産ビュー（スクロール禁止・1画面に収める） ── */
+            <div className="flex-1 min-h-0 flex flex-col px-4 overflow-hidden" style={{ gap: 10, paddingTop: 'max(58px, calc(env(safe-area-inset-top, 0px) + 6px))', paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 86px)' }}>
+              {/* 口座カード（青枠） */}
+              <div className="bg-white rounded-2xl shadow-sm flex-1 min-h-0 flex flex-col overflow-hidden" style={{ border: '3px solid #009BE5' }}>
+                <div className="shrink-0 flex items-start px-4 pt-3 pb-1" style={{ gap: 8 }}>
+                  <div className="flex-1 min-w-0">
+                    <div className="font-bold text-slate-500" style={{ fontSize: 13 }}>現金資産総収支</div>
+                    <div className="font-black leading-none" style={{ fontSize: 28, color: cashBalanceTotalForHome < 0 ? '#ef4444' : '#009BE5' }}>¥{cashBalanceTotalForHome.toLocaleString()}</div>
                   </div>
+                  {dateLabel}
+                </div>
+                <div className="flex-1 min-h-0 overflow-hidden px-4 pb-2 flex flex-col justify-evenly">
                   {cashAccountsForHome.map(acc => {
                     const bal = getBalanceForHome(acc.label, safeCashAssetsForHome[acc.id]);
                     const hasBalance = acc.id !== 'yo';
                     return (
-                      <div key={acc.id} className="flex items-center" style={{ gap: 9, padding: '3px 0', borderTop: '1px solid #f4f6f9' }}>
-                        <span className={`shrink-0 flex items-center justify-center font-black ${acc.label === 'Ⅲ' ? 'border border-slate-900' : ''}`} style={{ width: 28, height: 28, borderRadius: 8, fontSize: 12, backgroundColor: acc.color, color: acc.label === 'Ⅲ' ? '#333333' : '#ffffff' }}>{acc.label}</span>
-                        <div className="flex-1 min-w-0 relative flex items-center" style={{ padding: '4px 2px' }}>
-                          {/* 薄い下線（フル幅ベースライン） */}
-                          <span style={{ position: 'absolute', left: 0, right: 2, bottom: 0, height: 1, background: '#eef2f6' }} />
-                          {/* 入力ガイドの太いグレー下線（¥位置から右端・薄い下線に完全に重ねる） */}
-                          <span style={{ position: 'absolute', left: 15, right: 2, bottom: 0, height: 1.5, background: '#cbd5e1' }} />
-                          <span style={{ color: '#94a3b8', fontWeight: 700, fontSize: 12, marginLeft: 15, marginRight: 2 }}>¥</span>
-                          <input type="text" inputMode="numeric" value={safeCashAssetsForHome[acc.id] == 0 || safeCashAssetsForHome[acc.id] === '' || safeCashAssetsForHome[acc.id] === undefined ? '' : Number(safeCashAssetsForHome[acc.id]).toLocaleString()} onKeyDown={(e) => amountKeyDown(e, (raw) => setCashAssets({ ...safeCashAssetsForHome, [acc.id]: raw }))} onChange={(e) => setCashAssets({ ...safeCashAssetsForHome, [acc.id]: stripAmount(e.target.value) })} placeholder="0" className="flex-1 min-w-0 text-right font-black bg-transparent focus:outline-none text-slate-900 placeholder-slate-300" style={{ fontSize: 14 }} />
+                      <div key={acc.id} className="flex items-center" style={{ gap: 8 }}>
+                        <div role="button" title="タップで金額をリセット" onClick={() => setCashAssets({ ...safeCashAssetsForHome, [acc.id]: '' })} className={`shrink-0 flex items-center justify-center font-black cursor-pointer active:opacity-60 ${acc.label === 'Ⅲ' ? 'border border-slate-900' : ''}`} style={{ width: 34, height: 34, borderRadius: 10, fontSize: 13, backgroundColor: acc.color, color: acc.label === 'Ⅲ' ? '#333333' : '#ffffff' }}>{acc.label}</div>
+                        <div className="w-0 flex-1 flex items-center rounded-xl px-3 bg-slate-50" style={{ height: 34, border: '1px solid #e2e8f0' }}>
+                          <span className="shrink-0" style={{ color: '#9ca3af', fontSize: 13, marginRight: 3 }}>¥</span>
+                          <input type="text" inputMode="numeric" value={safeCashAssetsForHome[acc.id] == 0 || safeCashAssetsForHome[acc.id] === '' || safeCashAssetsForHome[acc.id] === undefined ? '' : Number(safeCashAssetsForHome[acc.id]).toLocaleString()} onKeyDown={(e) => amountKeyDown(e, (raw) => setCashAssets({ ...safeCashAssetsForHome, [acc.id]: raw }))} onChange={(e) => setCashAssets({ ...safeCashAssetsForHome, [acc.id]: stripAmount(e.target.value) })} placeholder="0" className="w-full text-right font-bold bg-transparent focus:outline-none text-slate-800 placeholder-slate-300" style={{ fontSize: 14 }} />
                         </div>
-                        <div className="flex-1 min-w-0 flex items-center" style={{ padding: '4px 2px', visibility: hasBalance ? 'visible' : 'hidden' }}>
-                          <span style={{ color: '#94a3b8', fontWeight: 700, fontSize: 12, marginLeft: 15, marginRight: 2 }}>¥</span>
-                          <span className="flex-1 min-w-0 text-right font-black" style={{ fontSize: 14, color: bal < 0 ? '#ef4444' : '#334155' }}>{bal.toLocaleString()}</span>
+                        <div className="w-0 flex-1 flex items-center rounded-xl px-3" style={{ height: 34, backgroundColor: hasBalance ? '#f1f5f9' : 'transparent', border: hasBalance ? '1px solid #e2e8f0' : 'none', visibility: hasBalance ? 'visible' : 'hidden' }}>
+                          <span className="shrink-0" style={{ color: '#9ca3af', fontSize: 13, marginRight: 3 }}>¥</span>
+                          <span className="w-full text-right font-bold" style={{ fontSize: 14, color: bal < 0 ? '#ef4444' : '#334155' }}>{bal.toLocaleString()}</span>
                         </div>
                       </div>
                     );
                   })}
-                </>) : (<>
+                </div>
+              </div>
+              {/* 食費＋固定支出カード（黄枠） */}
+              <div className="bg-white rounded-2xl shadow-sm shrink-0 flex flex-col overflow-hidden" style={{ border: '3px solid #eab308' }}>
+                <div className="px-4 pt-3">
+                  {(() => {
+                    const budget = Number((currentFoodBudget && currentFoodBudget.amount) || 0);
+                    const spent = Number((monthlySpents && monthlySpents.food) || 0);
+                    const remainingPct = budget > 0 ? ((budget - spent) / budget) * 100 : 100;
+                    const remainingRatio = Math.max(0, Math.min(1, remainingPct / 100));
+                    const barCol = remainingPct >= 35 ? '#0FBD15' : remainingPct >= 21 ? '#eab308' : '#ef4444';
+                    const addFood = () => { const a = Number(foodAmt); if (!a || a <= 0) return; handleAddData({ amount: a, category: '外食', itemName: '', accountLabel: '', timing: '今日', day: displayDate.getDate(), yearMonth: `${displayDate.getFullYear()}年${displayDate.getMonth() + 1}月` }); setFoodAmt(''); };
+                    return (
+                      <div className="flex items-center" style={{ gap: 10 }}>
+                        <div className="flex-1 min-w-0">
+                          <div className="font-black" style={{ fontSize: 16, color: '#334155' }}>¥{spent.toLocaleString()} / ¥{budget.toLocaleString()}</div>
+                          <div style={{ marginTop: 6, height: 12, background: '#eef2f6', borderRadius: 999, overflow: 'hidden' }}><div style={{ height: '100%', width: (remainingRatio * 100) + '%', background: barCol, borderRadius: 999, transition: 'width .2s' }} /></div>
+                        </div>
+                        <div className="flex items-center rounded-xl px-3 bg-slate-50 shrink-0" style={{ height: 36, border: '1px solid #e2e8f0', width: 108 }}>
+                          <span className="shrink-0" style={{ color: '#9ca3af', fontSize: 13, marginRight: 2 }}>¥</span>
+                          <input type="text" inputMode="numeric" value={foodAmt === '' ? '' : Number(foodAmt).toLocaleString()} onKeyDown={(e) => amountKeyDown(e, setFoodAmt)} onChange={(e) => setFoodAmt(stripAmount(e.target.value))} placeholder="" className="w-full min-w-0 text-right font-bold bg-transparent focus:outline-none text-slate-800" style={{ fontSize: 15 }} />
+                        </div>
+                        <button onClick={addFood} className="shrink-0 text-white font-black active:opacity-80" style={{ background: '#eab308', border: 'none', borderRadius: 10, padding: '0 16px', height: 36, fontSize: 15 }}>追加</button>
+                      </div>
+                    );
+                  })()}
+                  <div style={{ marginTop: 10 }}>
+                    {(() => {
+                      const shown = fixedDueHome.filter(e => !completedExpenses.includes(e.id)).slice(0, 2);
+                      if (!shown.length) return <div className="text-center text-slate-400 font-bold py-3" style={{ fontSize: 14 }}>本日の固定支出はありません</div>;
+                      return shown.map(e => {
+                        const bgc = ACC_HEX_HOME[e.accountLabel] || '#8cd2e6';
+                        const txt = e.accountLabel === 'Ⅲ' ? '#333333' : '#ffffff';
+                        return (
+                          <div key={e.id + e.ym} className="flex items-center" style={{ gap: 10, padding: '6px 0' }}>
+                            <span className={`shrink-0 flex items-center justify-center font-black ${e.accountLabel === 'Ⅲ' ? 'border border-slate-900' : ''}`} style={{ width: 28, height: 28, borderRadius: 8, fontSize: 12, backgroundColor: bgc, color: txt }}>{e.accountLabel}</span>
+                            <span className="flex-1 min-w-0 truncate font-bold text-slate-800" style={{ fontSize: 16 }}>{e.name}</span>
+                            <span className="shrink-0 font-bold text-slate-800" style={{ fontSize: 16 }}>¥{e.amount.toLocaleString()}</span>
+                            <button onClick={() => { setCompletedExpenses(prev => prev.includes(e.id) ? prev : [...prev, e.id]); e.type === 'utility' ? toggleUtilityPaid(e.category, e.ym) : toggleFixedPaid(e.id, e.ym); }} className="shrink-0 rounded-full bg-slate-100 flex items-center justify-center active:bg-slate-200" style={{ width: 28, height: 28 }} aria-label="支払い済み">
+                              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"><path d="M5 13l4 4L19 7" /></svg>
+                            </button>
+                          </div>
+                        );
+                      });
+                    })()}
+                  </div>
+                </div>
+                <div className="px-4 pt-1 pb-3 flex items-center justify-end">
+                  <span className="inline-flex" style={{ background: '#e9e9eb', borderRadius: 9, padding: 2 }}>
+                    <button onClick={() => setHomeCard1('cash')} style={seg(true)}>現金資産</button>
+                    <button onClick={() => setHomeCard1('plan')} style={seg(false)}>予定</button>
+                  </span>
+                </div>
+              </div>
+            </div>
+          ) : (
+            /* ── 予定ビュー（カード内部の縦スクロールのみ） ── */
+            <div className="flex-1 min-h-0 flex flex-col px-4 overflow-hidden" style={{ paddingTop: 'max(58px, calc(env(safe-area-inset-top, 0px) + 6px))', paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 86px)' }}>
+              <div className="bg-white rounded-2xl shadow-sm flex-1 min-h-0 flex flex-col overflow-hidden relative" style={{ border: '3px solid #22c55e' }}>
+                <div className="shrink-0 flex items-center justify-end px-4 pt-3 pb-1">
+                  {dateLabel}
+                </div>
+                {showFilt && (
+                  <div className="absolute z-30 bg-white" style={{ bottom: 56, left: 14, border: '1px solid #e2e8f0', borderRadius: 12, boxShadow: '0 10px 30px rgba(0,0,0,.16)', padding: 8, width: 180 }}>
+                    {[['plan', '予定'], ['shopping', '買い物'], ['deliv', '荷物'], ['todo', 'ToDo']].map(([k, label]) => (
+                      <div key={k} onClick={() => setHomeFilt(f => ({ ...f, [k]: !f[k] }))} className="flex items-center gap-2.5 cursor-pointer active:opacity-70" style={{ padding: '7px 8px', borderRadius: 8, fontSize: 14, fontWeight: 600 }}>
+                        <span className="flex items-center justify-center shrink-0" style={{ width: 20, height: 20, borderRadius: 6, background: homeFilt[k] ? '#009be5' : '#fff', border: homeFilt[k] ? 'none' : '2px solid #cbd5e1' }}>{homeFilt[k] && <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round"><path d="M5 13l4 4L19 7" /></svg>}</span>{label}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="flex-1 min-h-0 overflow-y-auto no-bounce allow-scroll px-4 pb-2">
                   {renderTL([...(homeFilt.plan ? planShopItems.filter(i => i.kind === 'plan') : []), ...(homeFilt.shopping ? planShopItems.filter(i => i.kind === 'shopping') : []), ...(homeFilt.deliv ? delivItems : [])])}
                   {homeFilt.todo && todoItems.length > 0 && <div style={{ height: 1, background: '#e2e8f0', margin: '11px 0' }} />}
                   {homeFilt.todo && todoItems.length > 0 && renderTodo()}
                   {addBtn}
-                </>)}
+                </div>
+                <div className="shrink-0 flex items-center justify-between px-4 pt-1 pb-3">
+                  <button onClick={() => setShowFilt(s => !s)} className="inline-flex items-center gap-1.5 active:opacity-70" style={{ border: '1.5px solid #e2e8f0', borderRadius: 9, padding: '6px 12px', fontSize: 13, fontWeight: 700, color: '#475569', background: '#fff' }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18l-7 8v6l-4-2v-4z" /></svg>フィルタ</button>
+                  <span className="inline-flex" style={{ background: '#e9e9eb', borderRadius: 9, padding: 2 }}>
+                    <button onClick={() => setHomeCard1('cash')} style={seg(false)}>現金資産</button>
+                    <button onClick={() => setHomeCard1('plan')} style={seg(true)}>予定</button>
+                  </span>
+                </div>
               </div>
             </div>
-
-            {/* カード2：固定支出 ⇄ 食費（枠＝未払い総合計カードと同じ黄色） */}
-            <div className="bg-white rounded-2xl shadow-sm shrink-0 flex flex-col overflow-hidden" style={{ height: 194, border: '3px solid #eab308' }}>
-              <div className="shrink-0 flex items-center px-3.5 pt-3 pb-1.5" style={{ gap: 8 }}>
-                <span className="font-black leading-none" style={{ fontSize: 20 }}><span className="text-slate-900">{displayDate.getMonth() + 1}月{displayDate.getDate()}日</span><span style={{ color: getDayColor(displayDate) }}>({dayNamesShort[displayDate.getDay()]})</span></span>
-                <span className="ml-auto inline-flex shrink-0" style={{ background: '#e9e9eb', borderRadius: 9, padding: 2 }}>
-                  <button onClick={() => setHomeCard2('fixed')} style={seg(homeCard2 === 'fixed')}>固定支出</button>
-                  <button onClick={() => setHomeCard2('food')} style={seg(homeCard2 === 'food')}>食費</button>
-                </span>
-              </div>
-              <div className="flex-1 min-h-0 overflow-y-auto no-bounce allow-scroll px-3.5 pb-3">
-                {homeCard2 === 'fixed' ? (
-                  todayExpenses.some(e => !completedExpenses.includes(e.id)) ? renderFixed() : <div className="text-center text-slate-400 font-bold py-5" style={{ fontSize: 14 }}>本日の固定支出はありません</div>
-                ) : (() => {
-                  const budget = Number((currentFoodBudget && currentFoodBudget.amount) || 0);
-                  const spent = Number((monthlySpents && monthlySpents.food) || 0);
-                  // HP式：残量バー（満タン＝緑の完全塗り、使うほど色付き部分が減る）。残り予算%で色分け。
-                  const remainingPct = budget > 0 ? ((budget - spent) / budget) * 100 : 100;
-                  const remainingRatio = Math.max(0, Math.min(1, remainingPct / 100));
-                  const barCol = remainingPct >= 35 ? '#0FBD15' : remainingPct >= 21 ? '#eab308' : '#ef4444';
-                  const addFood = () => { const a = Number(foodAmt); if (!a || a <= 0) return; handleAddData({ amount: a, category: foodKind, itemName: '', accountLabel: '', timing: '今日', day: displayDate.getDate(), yearMonth: `${displayDate.getFullYear()}年${displayDate.getMonth() + 1}月` }); setFoodAmt(''); };
-                  return (<div className="flex flex-col h-full justify-evenly">
-                    <div>
-                      <div className="flex items-center mb-1.5"><span className="ml-auto font-black" style={{ fontSize: 16, color: '#334155' }}>¥{spent.toLocaleString()} / ¥{budget.toLocaleString()}</span></div>
-                      <div style={{ height: 12, background: '#eef2f6', borderRadius: 999, overflow: 'hidden' }}><div style={{ height: '100%', width: (remainingRatio * 100) + '%', background: barCol, borderRadius: 999, transition: 'width .2s' }} /></div>
-                    </div>
-                    <div className="flex items-center" style={{ gap: 8 }}>
-                      <div className="flex items-center" style={{ flex: '0 1 128px', minWidth: 0, gap: 4, borderBottom: '1.5px solid #cbd5e1', padding: '7px 2px' }}>
-                        <span style={{ color: '#94a3b8', fontWeight: 700 }}>¥</span>
-                        <input type="text" inputMode="numeric" value={foodAmt === '' ? '' : Number(foodAmt).toLocaleString()} onKeyDown={(e) => amountKeyDown(e, setFoodAmt)} onChange={(e) => setFoodAmt(stripAmount(e.target.value))} placeholder="" className="w-full min-w-0 font-bold bg-transparent focus:outline-none text-slate-900 placeholder-slate-300" style={{ fontSize: 16 }} />
-                      </div>
-                      <span className="inline-flex shrink-0" style={{ background: '#e9e9eb', borderRadius: 9, padding: 2 }}>
-                        <button onClick={() => setFoodKind('外食')} style={{ ...seg(foodKind === '外食'), padding: '5px 11px' }}>外食</button>
-                        <button onClick={() => setFoodKind('自炊')} style={{ ...seg(foodKind === '自炊'), padding: '5px 11px' }}>自炊</button>
-                      </span>
-                      <button onClick={addFood} className="shrink-0 text-white font-black active:opacity-80" style={{ marginLeft: 'auto', background: '#009be5', border: 'none', borderRadius: 10, padding: '0 16px', height: 38, fontSize: 14 }}>追加</button>
-                    </div>
-                  </div>);
-                })()}
-              </div>
-            </div>
-
-          </div>
+          )}
 
           {/* 予定が何もない日の「予定はありません」表示は非表示（ユーザー要望により削除） */}
 

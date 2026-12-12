@@ -1253,11 +1253,12 @@
           </div>
         );
       });
-      const renderTodo = () => todoItems.map(t => {
+      // ToDo付箋：背景塗りなし・縦1列・区切り線。チェックボックス枠線＝優先度色（チェック＝削除）。文字は黒。
+      const renderTodo = () => todoItems.map((t, i) => {
         const ps = PRIORITY_STYLE[t.priority] || PRIORITY_STYLE.C;
         return (
-          <div key={t.id} className="flex items-center gap-2.5 px-3 py-2.5" style={{ backgroundColor: ps.bg, borderRadius: 12, marginBottom: 8 }}>
-            <span onClick={() => deleteTodo(t.id)} className="shrink-0 cursor-pointer active:opacity-60" style={{ width: 19, height: 19, borderRadius: 6, border: '2px solid #94a3b8', background: '#fff', boxSizing: 'border-box' }} title="チェックで削除" aria-label="削除" />
+          <div key={t.id} className="flex items-center gap-2.5" style={{ padding: '11px 4px', borderTop: i === 0 ? 'none' : '1px solid #eef2f6' }}>
+            <span onClick={() => deleteTodo(t.id)} className="shrink-0 cursor-pointer active:opacity-60" style={{ width: 19, height: 19, borderRadius: 6, border: `2px solid ${ps.bar}`, background: '#fff', boxSizing: 'border-box' }} title="チェックで削除" aria-label="削除" />
             <span onClick={() => setEditingTodo(t)} className="flex-1 min-w-0 font-bold text-slate-900 cursor-pointer active:opacity-70" style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.text}</span>
           </div>
         );
@@ -1328,13 +1329,17 @@
                     return (
                       <div key={acc.id} className="flex items-center" style={{ gap: 9, padding: '3px 0', borderTop: '1px solid #f4f6f9' }}>
                         <span className={`shrink-0 flex items-center justify-center font-black ${acc.label === 'Ⅲ' ? 'border border-slate-900' : ''}`} style={{ width: 27, height: 27, borderRadius: 7, fontSize: 11, backgroundColor: acc.color, color: acc.label === 'Ⅲ' ? '#333333' : '#ffffff' }}>{acc.label}</span>
-                        <div className="flex-1 flex items-center justify-end" style={{ gap: 2, borderBottom: '1.5px solid #cbd5e1', padding: '4px 2px' }}>
-                          <span style={{ color: '#94a3b8', fontWeight: 700, fontSize: 12 }}>¥</span>
-                          <input type="text" inputMode="numeric" value={safeCashAssetsForHome[acc.id] == 0 || safeCashAssetsForHome[acc.id] === '' || safeCashAssetsForHome[acc.id] === undefined ? '' : Number(safeCashAssetsForHome[acc.id]).toLocaleString()} onKeyDown={(e) => amountKeyDown(e, (raw) => setCashAssets({ ...safeCashAssetsForHome, [acc.id]: raw }))} onChange={(e) => setCashAssets({ ...safeCashAssetsForHome, [acc.id]: stripAmount(e.target.value) })} placeholder="0" className="w-full text-right font-black tabular-nums bg-transparent focus:outline-none text-slate-900 placeholder-slate-300" style={{ fontSize: 14 }} />
+                        <div className="flex-1 min-w-0 relative flex items-center" style={{ padding: '4px 2px' }}>
+                          {/* 薄い下線（フル幅ベースライン） */}
+                          <span style={{ position: 'absolute', left: 0, right: 2, bottom: 0, height: 1, background: '#eef2f6' }} />
+                          {/* 入力ガイドの太いグレー下線（¥位置から右端・薄い下線に完全に重ねる） */}
+                          <span style={{ position: 'absolute', left: 15, right: 2, bottom: 0, height: 1.5, background: '#cbd5e1' }} />
+                          <span style={{ color: '#94a3b8', fontWeight: 700, fontSize: 12, marginLeft: 15, marginRight: 2 }}>¥</span>
+                          <input type="text" inputMode="numeric" value={safeCashAssetsForHome[acc.id] == 0 || safeCashAssetsForHome[acc.id] === '' || safeCashAssetsForHome[acc.id] === undefined ? '' : Number(safeCashAssetsForHome[acc.id]).toLocaleString()} onKeyDown={(e) => amountKeyDown(e, (raw) => setCashAssets({ ...safeCashAssetsForHome, [acc.id]: raw }))} onChange={(e) => setCashAssets({ ...safeCashAssetsForHome, [acc.id]: stripAmount(e.target.value) })} placeholder="0" className="flex-1 min-w-0 text-right font-black tabular-nums bg-transparent focus:outline-none text-slate-900 placeholder-slate-300" style={{ fontSize: 14 }} />
                         </div>
-                        <div className="flex-1 flex items-center justify-end" style={{ gap: 2, padding: '4px 2px', visibility: hasBalance ? 'visible' : 'hidden' }}>
-                          <span style={{ color: '#94a3b8', fontWeight: 700, fontSize: 12 }}>¥</span>
-                          <span className="font-black tabular-nums" style={{ fontSize: 14, color: bal < 0 ? '#ef4444' : '#334155' }}>{bal.toLocaleString()}</span>
+                        <div className="flex-1 min-w-0 flex items-center" style={{ padding: '4px 2px', visibility: hasBalance ? 'visible' : 'hidden' }}>
+                          <span style={{ color: '#94a3b8', fontWeight: 700, fontSize: 12, marginLeft: 15, marginRight: 2 }}>¥</span>
+                          <span className="flex-1 min-w-0 text-right font-black tabular-nums" style={{ fontSize: 14, color: bal < 0 ? '#ef4444' : '#334155' }}>{bal.toLocaleString()}</span>
                         </div>
                       </div>
                     );
@@ -1370,7 +1375,7 @@
                   const addFood = () => { const a = Number(foodAmt); if (!a || a <= 0) return; handleAddData({ amount: a, category: foodKind, itemName: '', accountLabel: '', timing: '今日', day: displayDate.getDate(), yearMonth: `${displayDate.getFullYear()}年${displayDate.getMonth() + 1}月` }); setFoodAmt(''); };
                   return (<div className="flex flex-col h-full justify-evenly">
                     <div>
-                      <div className="flex items-center mb-1.5"><span className="ml-auto font-black tabular-nums" style={{ fontSize: 15, color: '#334155' }}>{spent.toLocaleString()}円 / {budget.toLocaleString()}円</span></div>
+                      <div className="flex items-center mb-1.5"><span className="ml-auto font-black tabular-nums" style={{ fontSize: 15, color: '#334155' }}>¥{spent.toLocaleString()} / ¥{budget.toLocaleString()}</span></div>
                       <div style={{ height: 12, background: '#eef2f6', borderRadius: 999, overflow: 'hidden' }}><div style={{ height: '100%', width: (remainingRatio * 100) + '%', background: barCol, borderRadius: 999, transition: 'width .2s' }} /></div>
                     </div>
                     <div className="flex items-center" style={{ gap: 8 }}>

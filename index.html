@@ -1315,11 +1315,16 @@
         out.sort((a, b) => { if (a.isCarry !== b.isCarry) return a.isCarry ? -1 : 1; return a.sortKey - b.sortKey; });
         return out;
       })();
-      // カード右上の日付（今日＝表示日。0:00で翌日へ）。両ビュー共通。
+      // カード右上：ゴミアイコン＋日付（今日＝表示日。0:00で翌日へ）。両ビュー共通の固定表示。
       const dateLabel = (
-        <span className="shrink-0 font-black leading-none" style={{ fontSize: 18 }}>
-          <span className="text-slate-900">{displayDate.getMonth() + 1}月{displayDate.getDate()}日</span>
-          <span style={{ color: getDayColor(displayDate) }}>({dayNamesShort[displayDate.getDay()]})</span>
+        <span className="shrink-0 flex items-center" style={{ gap: 7 }}>
+          {(() => { const g0 = garbages[0]; const nm = g0 ? g0.name : '回収なし'; const bg = g0 ? garbHex(g0) : '#64748b'; return (
+            <span onClick={() => setGarbTextMode(m => !m)} title="タップで表示切替（イラスト／文字）" className={`shrink-0 rounded-lg flex items-center justify-center text-center cursor-pointer active:opacity-70${garbTextMode ? ' text-white font-bold leading-tight' : ''}`} style={{ width: 26, height: 26, backgroundColor: bg, fontSize: garbTextMode ? 7 : undefined, padding: garbTextMode ? '0 1px' : 0 }} role={garbTextMode ? undefined : 'img'} aria-label={nm}>{garbTextMode ? nm : garbageIconSvg(nm, bg, 19)}</span>
+          ); })()}
+          <span className="font-black leading-none" style={{ fontSize: 18 }}>
+            <span className="text-slate-900">{displayDate.getMonth() + 1}月{displayDate.getDate()}日</span>
+            <span style={{ color: getDayColor(displayDate) }}>({dayNamesShort[displayDate.getDay()]})</span>
+          </span>
         </span>
       );
 
@@ -1328,9 +1333,11 @@
 
           {homeCard1 === 'cash' ? (
             /* ── 現金資産ビュー（スクロール禁止・1画面に収める） ── */
-            <div className="flex-1 min-h-0 flex flex-col px-4 overflow-hidden" style={{ gap: 10, paddingTop: 'max(58px, calc(env(safe-area-inset-top, 0px) + 6px))', paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 86px)' }}>
-              {/* 口座カード（青枠） */}
-              <div className="bg-white rounded-2xl shadow-sm flex-1 min-h-0 flex flex-col overflow-hidden" style={{ border: '3px solid #009BE5' }}>
+            <div className="flex-1 min-h-0 flex flex-col px-4 overflow-hidden" style={{ paddingTop: 'max(58px, calc(env(safe-area-inset-top, 0px) + 6px))', paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 86px)' }}>
+              {/* 一体型カード：上＝青枠（口座）／下＝黄枠（食費＋固定支出）。途中で枠色が変わるだけ。 */}
+              <div className="flex-1 min-h-0 flex flex-col overflow-hidden" style={{ borderRadius: 16, boxShadow: '0 1px 3px rgba(0,0,0,.08)' }}>
+              {/* 上部：口座（青枠） */}
+              <div className="bg-white flex-1 min-h-0 flex flex-col overflow-hidden" style={{ borderTopLeftRadius: 16, borderTopRightRadius: 16, borderTop: '3px solid #009BE5', borderLeft: '3px solid #009BE5', borderRight: '3px solid #009BE5' }}>
                 <div className="shrink-0 flex items-start px-4 pt-3 pb-1" style={{ gap: 8 }}>
                   <div className="flex-1 min-w-0">
                     <div className="font-bold text-slate-500" style={{ fontSize: 13 }}>現金資産総収支</div>
@@ -1358,8 +1365,8 @@
                   })}
                 </div>
               </div>
-              {/* 食費＋固定支出カード（黄枠） */}
-              <div className="bg-white rounded-2xl shadow-sm shrink-0 flex flex-col overflow-hidden" style={{ border: '3px solid #eab308' }}>
+              {/* 下部：食費＋固定支出（黄枠） */}
+              <div className="bg-white shrink-0 flex flex-col" style={{ borderBottomLeftRadius: 16, borderBottomRightRadius: 16, borderBottom: '3px solid #eab308', borderLeft: '3px solid #eab308', borderRight: '3px solid #eab308' }}>
                 <div className="px-4 pt-3">
                   {(() => {
                     const budget = Number((currentFoodBudget && currentFoodBudget.amount) || 0);
@@ -1410,14 +1417,12 @@
                   </span>
                 </div>
               </div>
+              </div>
             </div>
           ) : (
             /* ── 予定ビュー（カード内部の縦スクロールのみ） ── */
             <div className="flex-1 min-h-0 flex flex-col px-4 overflow-hidden" style={{ paddingTop: 'max(58px, calc(env(safe-area-inset-top, 0px) + 6px))', paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 86px)' }}>
               <div className="bg-white rounded-2xl shadow-sm flex-1 min-h-0 flex flex-col overflow-hidden relative" style={{ border: '3px solid #22c55e' }}>
-                <div className="shrink-0 flex items-center justify-end px-4 pt-3 pb-1">
-                  {dateLabel}
-                </div>
                 {showFilt && (
                   <div className="absolute z-30 bg-white" style={{ bottom: 56, left: 14, border: '1px solid #e2e8f0', borderRadius: 12, boxShadow: '0 10px 30px rgba(0,0,0,.16)', padding: 8, width: 180 }}>
                     {[['plan', '予定'], ['shopping', '買い物'], ['deliv', '荷物'], ['todo', 'ToDo']].map(([k, label]) => (
@@ -1427,7 +1432,8 @@
                     ))}
                   </div>
                 )}
-                <div className="flex-1 min-h-0 overflow-y-auto no-bounce allow-scroll px-4 pb-2">
+                <div className="flex-1 min-h-0 overflow-y-auto no-bounce allow-scroll px-4 pt-3 pb-2">
+                  <div className="flex items-center justify-end pb-2">{dateLabel}</div>
                   {renderTL([...(homeFilt.plan ? planShopItems.filter(i => i.kind === 'plan') : []), ...(homeFilt.shopping ? planShopItems.filter(i => i.kind === 'shopping') : []), ...(homeFilt.deliv ? delivItems : [])])}
                   {homeFilt.todo && todoItems.length > 0 && <div style={{ height: 1, background: '#e2e8f0', margin: '11px 0' }} />}
                   {homeFilt.todo && todoItems.length > 0 && renderTodo()}

@@ -1181,7 +1181,12 @@
         time: (t.start || t.end) ? fmtHM(`${t.start || ''}${t.end ? '〜' + t.end : ''}`) : '指定なし',
         title: t.text, place: t.place, checklist: t.kind === 'shopping' ? (t.checklist || []) : null,
       }));
-      const todoItems = todaysTodos.filter(t => t.kind === 'todo');
+      // ToDo付箋：優先度の高い順（A→B→C→W）、同優先度は日付が近い順
+      const todoItems = todaysTodos.filter(t => t.kind === 'todo').slice().sort((a, b) => {
+        const pr = (priorityRank[a.priority] ?? 99) - (priorityRank[b.priority] ?? 99);
+        if (pr !== 0) return pr;
+        return (a.date || '9999').localeCompare(b.date || '9999');
+      });
       const delivItems = todaysDeliveries.map(d => ({
         key: 'd' + d.id, kind: 'delivery', deliv: d,
         time: (d.timeSlot && d.timeSlot !== '指定なし') ? fmtHM(d.timeSlot) : '指定なし',
@@ -1252,7 +1257,7 @@
         const ps = PRIORITY_STYLE[t.priority] || PRIORITY_STYLE.C;
         return (
           <div key={t.id} className="flex items-center gap-2.5 px-3 py-2.5" style={{ backgroundColor: ps.bg, borderRadius: 12, marginBottom: 8 }}>
-            <span onClick={() => deleteTodo(t.id)} className="shrink-0 rounded-full border-2 border-slate-400 cursor-pointer active:opacity-60" style={{ width: 18, height: 18, boxSizing: 'border-box' }} aria-label="削除" />
+            <span onClick={() => deleteTodo(t.id)} className="shrink-0 cursor-pointer active:opacity-60" style={{ width: 19, height: 19, borderRadius: 6, border: '2px solid #94a3b8', background: '#fff', boxSizing: 'border-box' }} title="チェックで削除" aria-label="削除" />
             <span onClick={() => setEditingTodo(t)} className="flex-1 min-w-0 font-bold text-slate-900 cursor-pointer active:opacity-70" style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.text}</span>
           </div>
         );
@@ -1292,8 +1297,8 @@
           {/* ── 2枚のトグルカード（現金資産⇄予定／固定支出⇄食費）＝1画面・ページ自体はスクロールしない ── */}
           <div className="flex-1 min-h-0 flex flex-col px-4 pt-2" style={{ gap: 12, paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 86px)' }}>
 
-            {/* カード1：現金資産 ⇄ 予定 */}
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm flex-1 min-h-0 flex flex-col overflow-hidden relative">
+            {/* カード1：現金資産 ⇄ 予定（枠＝現金資産総収支カードと同じブルー） */}
+            <div className="bg-white rounded-2xl shadow-sm flex-1 min-h-0 flex flex-col overflow-hidden relative" style={{ border: '3px solid #009BE5' }}>
               <div className="shrink-0 flex items-center px-3.5 pt-3 pb-2" style={{ gap: 8 }}>
                 {homeCard1 === 'cash'
                   ? <span className="font-black tabular-nums leading-none" style={{ fontSize: 24, color: cashBalanceTotalForHome < 0 ? '#ef4444' : '#009BE5' }}>¥{cashBalanceTotalForHome.toLocaleString()}</span>
@@ -1337,22 +1342,16 @@
                 </>) : (<>
                   {renderTL([...(homeFilt.plan ? planShopItems.filter(i => i.kind === 'plan') : []), ...(homeFilt.shopping ? planShopItems.filter(i => i.kind === 'shopping') : []), ...(homeFilt.deliv ? delivItems : [])])}
                   {homeFilt.todo && todoItems.length > 0 && <div style={{ height: 1, background: '#e2e8f0', margin: '11px 0' }} />}
-                  {homeFilt.todo && todoItems.length > 0 && (
-                    <div className="flex flex-wrap" style={{ gap: 8 }}>
-                      {todoItems.map(t => { const ps = PRIORITY_STYLE[t.priority] || PRIORITY_STYLE.C; return (
-                        <span key={t.id} onClick={() => setEditingTodo(t)} className="font-black cursor-pointer active:opacity-70" style={{ fontSize: 13, padding: '7px 12px', borderRadius: 10, backgroundColor: ps.bg, color: ps.bar }}>{t.priority} {t.text}</span>
-                      ); })}
-                    </div>
-                  )}
+                  {homeFilt.todo && todoItems.length > 0 && renderTodo()}
                   {addBtn}
                 </>)}
               </div>
             </div>
 
-            {/* カード2：固定支出 ⇄ 食費 */}
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm shrink-0 flex flex-col overflow-hidden" style={{ height: 184 }}>
+            {/* カード2：固定支出 ⇄ 食費（枠＝未払い総合計カードと同じ黄色） */}
+            <div className="bg-white rounded-2xl shadow-sm shrink-0 flex flex-col overflow-hidden" style={{ height: 184, border: '3px solid #eab308' }}>
               <div className="shrink-0 flex items-center px-3.5 pt-3 pb-1.5" style={{ gap: 8 }}>
-                <span className="font-black leading-none" style={{ fontSize: 22, color: '#009BE5' }}>今日</span>
+                <span className="font-black leading-none" style={{ fontSize: 20 }}><span className="text-slate-900">{displayDate.getMonth() + 1}月{displayDate.getDate()}日</span><span style={{ color: getDayColor(displayDate) }}>({dayNamesShort[displayDate.getDay()]})</span></span>
                 <span className="ml-auto inline-flex shrink-0" style={{ background: '#e9e9eb', borderRadius: 9, padding: 2 }}>
                   <button onClick={() => setHomeCard2('fixed')} style={seg(homeCard2 === 'fixed')}>固定支出</button>
                   <button onClick={() => setHomeCard2('food')} style={seg(homeCard2 === 'food')}>食費</button>
@@ -1364,25 +1363,26 @@
                 ) : (() => {
                   const budget = Number((currentFoodBudget && currentFoodBudget.amount) || 0);
                   const spent = Number((monthlySpents && monthlySpents.food) || 0);
-                  const pct = budget > 0 ? Math.min(100, Math.round((spent / budget) * 100)) : 0;
-                  const remainPct = budget > 0 ? (budget - spent) / budget : 0;
-                  const barCol = remainPct >= 0.35 ? '#0FBD15' : remainPct >= 0.21 ? '#eab308' : '#ef4444';
+                  // HP式：残量バー（満タン＝緑の完全塗り、使うほど色付き部分が減る）。残り予算%で色分け。
+                  const remainingPct = budget > 0 ? ((budget - spent) / budget) * 100 : 100;
+                  const remainingRatio = Math.max(0, Math.min(1, remainingPct / 100));
+                  const barCol = remainingPct >= 35 ? '#0FBD15' : remainingPct >= 21 ? '#eab308' : '#ef4444';
                   const addFood = () => { const a = Number(foodAmt); if (!a || a <= 0) return; handleAddData({ amount: a, category: foodKind, itemName: '', accountLabel: '', timing: '今日', day: displayDate.getDate(), yearMonth: `${displayDate.getFullYear()}年${displayDate.getMonth() + 1}月` }); setFoodAmt(''); };
                   return (<div className="flex flex-col h-full justify-evenly">
                     <div>
-                      <div className="flex items-center mb-1.5"><span className="ml-auto font-black tabular-nums" style={{ fontSize: 15, color: '#334155' }}>{spent.toLocaleString()} / {budget.toLocaleString()}円</span></div>
-                      <div style={{ height: 12, background: '#eef2f6', borderRadius: 999, overflow: 'hidden' }}><div style={{ height: '100%', width: pct + '%', background: barCol, borderRadius: 999 }} /></div>
+                      <div className="flex items-center mb-1.5"><span className="ml-auto font-black tabular-nums" style={{ fontSize: 15, color: '#334155' }}>{spent.toLocaleString()}円 / {budget.toLocaleString()}円</span></div>
+                      <div style={{ height: 12, background: '#eef2f6', borderRadius: 999, overflow: 'hidden' }}><div style={{ height: '100%', width: (remainingRatio * 100) + '%', background: barCol, borderRadius: 999, transition: 'width .2s' }} /></div>
                     </div>
-                    <div className="flex items-center" style={{ gap: 7 }}>
-                      <div className="flex-1 min-w-0 flex items-center" style={{ gap: 6, borderBottom: '1.5px solid #cbd5e1', padding: '7px 2px' }}>
+                    <div className="flex items-center" style={{ gap: 8 }}>
+                      <div className="flex items-center" style={{ flex: '0 1 128px', minWidth: 0, gap: 4, borderBottom: '1.5px solid #cbd5e1', padding: '7px 2px' }}>
                         <span style={{ color: '#94a3b8', fontWeight: 700 }}>¥</span>
-                        <input type="text" inputMode="numeric" value={foodAmt === '' ? '' : Number(foodAmt).toLocaleString()} onKeyDown={(e) => amountKeyDown(e, setFoodAmt)} onChange={(e) => setFoodAmt(stripAmount(e.target.value))} placeholder="金額を入力" className="w-full min-w-0 font-bold bg-transparent focus:outline-none text-slate-900 placeholder-slate-300" style={{ fontSize: 15 }} />
+                        <input type="text" inputMode="numeric" value={foodAmt === '' ? '' : Number(foodAmt).toLocaleString()} onKeyDown={(e) => amountKeyDown(e, setFoodAmt)} onChange={(e) => setFoodAmt(stripAmount(e.target.value))} placeholder="金額" className="w-full min-w-0 font-bold bg-transparent focus:outline-none text-slate-900 placeholder-slate-300" style={{ fontSize: 15 }} />
                       </div>
                       <span className="inline-flex shrink-0" style={{ background: '#e9e9eb', borderRadius: 9, padding: 2 }}>
                         <button onClick={() => setFoodKind('外食')} style={{ ...seg(foodKind === '外食'), padding: '5px 11px' }}>外食</button>
                         <button onClick={() => setFoodKind('自炊')} style={{ ...seg(foodKind === '自炊'), padding: '5px 11px' }}>自炊</button>
                       </span>
-                      <button onClick={addFood} className="shrink-0 text-white font-black active:opacity-80" style={{ background: '#009be5', border: 'none', borderRadius: 10, padding: '0 14px', height: 38, fontSize: 14 }}>追加</button>
+                      <button onClick={addFood} className="shrink-0 text-white font-black active:opacity-80" style={{ marginLeft: 'auto', background: '#009be5', border: 'none', borderRadius: 10, padding: '0 16px', height: 38, fontSize: 14 }}>追加</button>
                     </div>
                   </div>);
                 })()}
@@ -3848,7 +3848,8 @@
       if (readFilters.size === 1) { activeFilterLabels.push(readFilters.has('read') ? '既読' : '未読'); }
       const emptyFilterMsg = activeFilterLabels.length ? `${activeFilterLabels.join('・')}の作品がありません。` : '作品がありません。';
 
-      // フィルター定義（PC版と同じ丸チェックボックス方式）。「すべて」は全グループ未選択の状態。
+      // フィルター定義（「予定」と同じ：フィルタボタン＋チェックのポップアップ）。「すべて」は全グループ未選択の状態。
+      const [showBookFilt, setShowBookFilt] = React.useState(false);
       const filterChecks = [
         { key: 'all', label: 'すべて', checked: completeFilters.size === 0 && readFilters.size === 0, onChange: () => { setCompleteFilters(new Set()); setReadFilters(new Set()); } },
         { key: 'done', label: '完結', checked: completeFilters.has('done'), onChange: () => toggleCompleteFilter('done') },
@@ -3865,18 +3866,22 @@
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7"/></svg>
               </button>
               <span className="text-lg font-black text-slate-800 shrink-0">本棚</span>
-              {/* 絞り込み（PC版と同じ丸チェックボックス群。ヘッダー右寄せ・折り返し可） */}
+              {/* 絞り込み（「予定」と同じ：フィルタボタン＋チェックのポップアップ） */}
               {books.length > 0 ? (
-                <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-3 gap-y-1" role="group" aria-label="絞り込み">
-                  {filterChecks.map(c => (
-                    <label key={c.key} className="flex items-center gap-1.5 whitespace-nowrap text-[13px] font-bold active:opacity-70" style={{ minHeight: 32, color: c.checked ? '#1e293b' : '#94a3b8', cursor: 'pointer' }}>
-                      <input type="checkbox" checked={c.checked} onChange={c.onChange} aria-label={c.label} className="sr-only" />
-                      <span aria-hidden className="flex items-center justify-center rounded-full shrink-0" style={{ width: 22, height: 22, border: `2px solid ${c.checked ? '#34a853' : '#cbd5e1'}`, backgroundColor: c.checked ? '#34a853' : 'transparent', color: '#fff' }}>
-                        {c.checked && (<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round"><path d="M5 13l4 4L19 7"/></svg>)}
-                      </span>
-                      <span>{c.label}</span>
-                    </label>
-                  ))}
+                <div className="relative flex-1 flex justify-end min-w-0">
+                  <button onClick={() => setShowBookFilt(s => !s)} className="inline-flex items-center gap-1.5 active:opacity-70 shrink-0" style={{ border: '1.5px solid #e2e8f0', borderRadius: 9, padding: '6px 12px', fontSize: 13, fontWeight: 700, color: '#475569', background: '#fff' }}>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18l-7 8v6l-4-2v-4z" /></svg>フィルタ
+                  </button>
+                  {showBookFilt && (
+                    <div className="absolute z-30 bg-white" style={{ top: 42, right: 0, border: '1px solid #e2e8f0', borderRadius: 12, boxShadow: '0 10px 30px rgba(0,0,0,.16)', padding: 8, width: 180 }}>
+                      {filterChecks.map(c => (
+                        <div key={c.key} onClick={c.onChange} className="flex items-center gap-2.5 cursor-pointer active:opacity-70" style={{ padding: '7px 8px', borderRadius: 8, fontSize: 14, fontWeight: 600, color: '#1e293b' }}>
+                          <span className="flex items-center justify-center shrink-0" style={{ width: 20, height: 20, borderRadius: 6, background: c.checked ? '#009be5' : '#fff', border: c.checked ? 'none' : '2px solid #cbd5e1' }}>{c.checked && (<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round"><path d="M5 13l4 4L19 7" /></svg>)}</span>
+                          <span>{c.label}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ) : (<span className="flex-1" />)}
               {/* 区切り線（絞り込みと「表紙を追加」を区別） */}
@@ -4671,7 +4676,8 @@
               ) : (
                 <div className="space-y-3">
                   {FAV_CATS.map(c => (
-                    <button key={c.key} onClick={() => openCat(c.key)} className="w-full rounded-3xl px-5 py-4 flex items-center gap-4 shadow-sm active:opacity-70" style={{ backgroundColor: '#f1f5f9' }}>
+                    <React.Fragment key={c.key}>
+                    <button onClick={() => openCat(c.key)} className="w-full rounded-3xl px-5 py-4 flex items-center gap-4 shadow-sm active:opacity-70" style={{ backgroundColor: '#f1f5f9' }}>
                       <span className="w-11 h-11 rounded-full flex items-center justify-center shrink-0" style={{ backgroundColor: THEME, color: '#ffffff' }}>
                         <FavCatIcon cat={c.key} className="w-6 h-6" />
                       </span>
@@ -4679,15 +4685,19 @@
                       <span className="text-sm text-slate-400 shrink-0">{countOf(c.key)}件</span>
                       <svg className="w-5 h-5 text-slate-300 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7"/></svg>
                     </button>
+                    {/* 「アイテム」(want) の直下に「今使っているもの」を表示 */}
+                    {c.key === 'want' && (
+                    <button onClick={() => openCat('using')} className="w-full rounded-3xl px-5 py-4 flex items-center gap-4 shadow-sm active:opacity-70" style={{ backgroundColor: '#f1f5f9' }}>
+                      <span className="w-11 h-11 rounded-full flex items-center justify-center shrink-0" style={{ backgroundColor: THEME, color: '#ffffff' }}>
+                        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 2M12 3a9 9 0 100 18 9 9 0 000-18z"/></svg>
+                      </span>
+                      <span className="flex-1 text-left text-base font-bold text-slate-800">今使っているもの</span>
+                      <span className="text-sm text-slate-400 shrink-0">{usingCount == null ? '' : usingCount + '件'}</span>
+                      <svg className="w-5 h-5 text-slate-300 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7"/></svg>
+                    </button>
+                    )}
+                    </React.Fragment>
                   ))}
-                  <button onClick={() => openCat('using')} className="w-full rounded-3xl px-5 py-4 flex items-center gap-4 shadow-sm active:opacity-70" style={{ backgroundColor: '#f1f5f9' }}>
-                    <span className="w-11 h-11 rounded-full flex items-center justify-center shrink-0" style={{ backgroundColor: THEME, color: '#ffffff' }}>
-                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 2M12 3a9 9 0 100 18 9 9 0 000-18z"/></svg>
-                    </span>
-                    <span className="flex-1 text-left text-base font-bold text-slate-800">今使っているもの</span>
-                    <span className="text-sm text-slate-400 shrink-0">{usingCount == null ? '' : usingCount + '件'}</span>
-                    <svg className="w-5 h-5 text-slate-300 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7"/></svg>
-                  </button>
                 </div>
               )}
             </div>

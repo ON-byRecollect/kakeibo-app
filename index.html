@@ -1367,29 +1367,18 @@
                     const barCol = remainingPct >= 35 ? '#0FBD15' : remainingPct >= 21 ? '#eab308' : '#ef4444';
                     const addFood = () => { const a = Number(foodAmt); if (!a || a <= 0) return; handleAddData({ amount: a, category: '外食', itemName: '', accountLabel: '', timing: '今日', day: displayDate.getDate(), yearMonth: `${displayDate.getFullYear()}年${displayDate.getMonth() + 1}月` }); setFoodAmt(''); };
                     return (
-                      <div>
-                        {/* 行1: 金額（バーの上・右寄せ＝右端をバー右端に揃える）＋ バー（固定費引後列＝現在の残金の右端から始まる） */}
-                        <div>
-                          <div className="font-black text-right truncate" style={{ fontSize: 15, color: '#334155' }}>¥{spent.toLocaleString()} / ¥{budget.toLocaleString()}</div>
-                          <div className="flex items-center" style={{ gap: 8, marginTop: 3 }}>
-                            <div style={{ width: 34, flex: 'none' }} />
-                            <div className="flex-1 min-w-0" />
-                            <div className="flex-1 min-w-0">
-                              <div style={{ height: 12, background: '#eef2f6', borderRadius: 999, overflow: 'hidden' }}><div style={{ height: '100%', width: (remainingRatio * 100) + '%', background: barCol, borderRadius: 999, transition: 'width .2s' }} /></div>
-                            </div>
-                          </div>
+                      <div className="flex items-end" style={{ gap: 8 }}>
+                        {/* 左：金額（バーの上）＋ 食費バー（フル幅） */}
+                        <div className="flex-1 min-w-0">
+                          <div className="font-black truncate" style={{ fontSize: 15, color: '#334155' }}>¥{spent.toLocaleString()} / ¥{budget.toLocaleString()}</div>
+                          <div style={{ height: 12, background: '#eef2f6', borderRadius: 999, overflow: 'hidden', marginTop: 5 }}><div style={{ height: '100%', width: (remainingRatio * 100) + '%', background: barCol, borderRadius: 999, transition: 'width .2s' }} /></div>
                         </div>
-                        {/* 行2: 外食入力（現在の残金列＝左端を上の入力窓に揃える）＋ 追加（右・幅縮小） */}
-                        <div className="flex items-center" style={{ gap: 8, marginTop: 8 }}>
-                          <div style={{ width: 34, flex: 'none' }} />
-                          <div className="flex-1 min-w-0 flex items-center rounded-xl px-3 bg-slate-50" style={{ height: 36, border: '1px solid #e2e8f0' }}>
-                            <span className="shrink-0" style={{ color: '#9ca3af', fontSize: 13, marginRight: 2 }}>¥</span>
-                            <input type="text" inputMode="numeric" value={foodAmt === '' ? '' : Number(foodAmt).toLocaleString()} onKeyDown={(e) => amountKeyDown(e, setFoodAmt)} onChange={(e) => setFoodAmt(stripAmount(e.target.value))} placeholder="" className="w-full min-w-0 text-right font-bold bg-transparent focus:outline-none text-slate-800" style={{ fontSize: 15 }} />
-                          </div>
-                          <div className="flex-1 min-w-0 flex justify-end">
-                            <button onClick={addFood} className="shrink-0 text-white font-black active:opacity-80" style={{ background: '#eab308', border: 'none', borderRadius: 10, padding: '0 14px', height: 36, fontSize: 15 }}>追加</button>
-                          </div>
+                        {/* 右：外食入力（72px）＋「＋」ボタン（半分幅） */}
+                        <div className="shrink-0 flex items-center rounded-xl px-2 bg-slate-50" style={{ width: 72, height: 36, border: '1px solid #e2e8f0' }}>
+                          <span className="shrink-0" style={{ color: '#9ca3af', fontSize: 13, marginRight: 2 }}>¥</span>
+                          <input type="text" inputMode="numeric" value={foodAmt === '' ? '' : Number(foodAmt).toLocaleString()} onKeyDown={(e) => amountKeyDown(e, setFoodAmt)} onChange={(e) => setFoodAmt(stripAmount(e.target.value))} placeholder="" className="w-full min-w-0 text-right font-bold bg-transparent focus:outline-none text-slate-800" style={{ fontSize: 15 }} />
                         </div>
+                        <button onClick={addFood} className="shrink-0 text-white font-black active:opacity-80 flex items-center justify-center" style={{ background: '#eab308', border: 'none', borderRadius: 10, width: 40, height: 36, fontSize: 24, lineHeight: 1 }} aria-label="外食を追加">＋</button>
                       </div>
                     );
                   })()}
